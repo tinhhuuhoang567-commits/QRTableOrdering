@@ -1,0 +1,3 @@
+@model QRTableOrdering.Models.Entities.Article
+@{ViewBag.Title=Model.Title;}
+<article><h1>@Model.Title</h1><p class="text-muted">@Model.PublishedAt</p>@if(!String.IsNullOrEmpty(Model.ImagePath)){<img class="img-fluid rounded mb-3" src="@Model.ImagePath" alt="@Model.Title"/>}<p class="lead">@Model.Summary</p><div>@Html.Raw(System.Web.HttpUtility.HtmlEncode(Model.Content ?? String.Empty).Replace("\r\n", "<br />").Replace("\n", "<br />"))</div></article>

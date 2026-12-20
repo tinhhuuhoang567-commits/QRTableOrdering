@@ -1,0 +1,48 @@
+﻿@model QRTableOrdering.Models.Entities.Article
+@{
+    ViewBag.Title = Model.ArticleID == 0 ? "Tạo bài viết" : "Sửa bài viết";
+}
+<h1 class="h3 mb-3">@ViewBag.Title</h1>
+@using (Html.BeginForm("Save", "Article", FormMethod.Post, new { enctype = "multipart/form-data" }))
+{
+    @Html.AntiForgeryToken()
+    @Html.HiddenFor(m => m.ArticleID)
+    @Html.ValidationSummary(false, "", new { @class = "text-danger" })
+
+    <div class="mb-3">
+        @Html.LabelFor(m => m.Title, "Tiêu đề bài viết", new { @class = "form-label" })
+        @Html.TextBoxFor(m => m.Title, new { @class = "form-control", required = "required" })
+    </div>
+    <div class="mb-3">
+        @Html.LabelFor(m => m.Slug, "Slug đường dẫn (Để trống hệ thống sẽ tự tạo)", new { @class = "form-label" })
+        @Html.TextBoxFor(m => m.Slug, new { @class = "form-control" })
+    </div>
+    <div class="mb-3">
+        @Html.LabelFor(m => m.Summary, "Tóm tắt ngắn", new { @class = "form-label" })
+        @Html.TextAreaFor(m => m.Summary, new { @class = "form-control", rows = 3 })
+    </div>
+    <div class="mb-3">
+        @Html.LabelFor(m => m.Content, "Nội dung chi tiết", new { @class = "form-label" })
+        @Html.TextAreaFor(m => m.Content, new { @class = "form-control", rows = 10, required = "required" })
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="articleImageFile">Ảnh đại diện bài viết (Chọn từ máy tính - JPG, PNG, WEBP)</label>
+        <input type="file" id="articleImageFile" name="imageFile" accept=".jpg,.jpeg,.png,.webp,image/*" class="form-control mb-2" />
+        @if (!String.IsNullOrWhiteSpace(Model.ImagePath))
+        {
+            <div class="mb-2">
+                <img src="@Url.Content(Model.ImagePath)" alt="Thumbnail" style="max-height: 120px; border-radius: 8px;" />
+            </div>
+        }
+        @Html.LabelFor(m => m.ImagePath, "Hoặc đường dẫn ảnh hiện tại", new { @class = "form-label small text-muted" })
+        @Html.TextBoxFor(m => m.ImagePath, new { @class = "form-control form-control-sm" })
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Trạng thái xuất bản</label>
+        @Html.DropDownListFor(m => m.Status, new SelectList(new[] { "Published", "Draft" }, Model.Status), new { @class = "form-select" })
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-success" type="submit">Lưu bài viết</button>
+        <a href="@Url.Action("Manage", "Article")" class="btn btn-outline-secondary">Quay lại</a>
+    </div>
+}

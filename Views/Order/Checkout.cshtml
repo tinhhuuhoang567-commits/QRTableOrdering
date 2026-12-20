@@ -1,0 +1,204 @@
+﻿@model QRTableOrdering.Models.OrderCreateRequest
+@using System
+@using System.Globalization
+@{
+    ViewBag.Title = "Xác nhận đơn hàng";
+    decimal maximumAmount = (decimal)ViewBag.MaximumOrderAmount;
+}
+
+<h1 class="h3 mb-2">Xác nhận đơn hàng</h1>
+
+<div class="p-3 rounded mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: rgba(89, 255, 58, 0.08); border: 1px solid rgba(89, 255, 58, 0.3);">
+    <div>
+        <span class="small text-muted d-block">Vị trí giao món</span>
+        <strong class="fs-5 text-neon">🎬 @ViewBag.TableName</strong>
+    </div>
+    <div>
+        <span class="small text-muted d-block">Khách hàng</span>
+        <strong>@ViewBag.CustomerName (@ViewBag.CustomerPhone)</strong>
+    </div>
+</div>
+
+@if (ViewBag.Error != null)
+{
+    <div class="alert alert-danger">@ViewBag.Error</div>
+}
+
+<div id="cartMessage" class="alert alert-warning d-none"></div>
+
+<form id="checkoutForm" method="post" action="@Url.Action("Create", "Order")">
+    @Html.AntiForgeryToken()
+
+    <div id="cartItems" class="list-group mb-3"></div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <strong>Tổng cộng thanh toán</strong>
+        <strong id="total" class="fs-4 text-success">0 ₫</strong>
+    </div>
+
+    <p class="small text-muted mt-2">
+        Giới hạn mỗi đơn: @maximumAmount.ToString("N0") ₫. Giá cuối cùng được xác nhận từ hệ thống.
+    </p>
+
+    <div class="d-flex gap-2 flex-wrap mt-3">
+        <a href="@Url.Action("Index", "Product")" class="btn btn-outline-success">← Tiếp tục chọn món</a>
+        <button id="clearCart" type="button" class="btn btn-outline-danger">Xóa toàn bộ giỏ</button>
+        <button id="submitOrder" type="submit" class="btn btn-success">💳 Tạo đơn và thanh toán MoMo</button>
+    </div>
+</form>
+
+@section scripts {
+<script>
+(function () {
+    'use strict';
+
+    var key = 'qr-cart-@Session["TableSessionID"]';
+    var maxAmount = @maximumAmount.ToString(CultureInfo.InvariantCulture);
+
+    var form = document.getElementById('checkoutForm');
+    var container = document.getElementById('cartItems');
+    var totalElement = document.getElementById('total');
+    var submitButton = document.getElementById('submitOrder');
+    var clearButton = document.getElementById('clearCart');
+    var messageBox = document.getElementById('cartMessage');
+
+    var cart = {};
+    try {
+        cart = JSON.parse(localStorage.getItem(key) || '{}');
+        if (!cart || typeof cart !== 'object' || Array.isArray(cart)) cart = {};
+    } catch (error) {
+        cart = {};
+    }
+
+    function money(value) { return Number(value).toLocaleString('vi-VN') + ' ₫'; }
+    function saveCart() { localStorage.setItem(key, JSON.stringify(cart)); }
+    function showMessage(message) { messageBox.textContent = message; messageBox.classList.remove('d-none'); }
+    function removeItem(id) { delete cart[id]; saveCart(); renderCart(); }
+
+    function updateQuantity(id, value) {
+        var quantity = Number(value);
+        if (!Number.isInteger(quantity)) { renderCart(); return; }
+        if (quantity <= 0) { removeItem(id); return; }
+        if (quantity > 99) quantity = 99;
+        cart[id].qty = quantity;
+        saveCart();
+        renderCart();
+    }
+
+    function addHidden(name, value) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        input.className = 'cart-hidden';
+        form.appendChild(input);
+    }
+
+    function renderCart() {
+        container.replaceChildren();
+        form.querySelectorAll('.cart-hidden').forEach(function (input) { input.remove(); });
+
+        var sum = 0;
+        var index = 0;
+
+        Object.keys(cart).forEach(function (id) {
+            var item = cart[id];
+            if (!item) return;
+
+            var quantity = Number(item.qty);
+            var price = Number(item.price);
+            if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99 || !Number.isFinite(price) || price < 0) return;
+
+            var row = document.createElement('div');
+            row.className = 'list-group-item';
+
+            var layout = document.createElement('div');
+            layout.className = 'd-flex justify-content-between align-items-center gap-3 flex-wrap';
+
+            var info = document.createElement('div');
+            var name = document.createElement('strong');
+            name.textContent = item.name || ('Món ' + id);
+
+            var priceText = document.createElement('div');
+            priceText.className = 'small text-muted';
+            priceText.textContent = money(price) + ' / món';
+
+            info.appendChild(name);
+            info.appendChild(priceText);
+
+            var controls = document.createElement('div');
+            controls.className = 'd-flex align-items-center gap-2';
+
+            var minus = document.createElement('button');
+            minus.type = 'button';
+            minus.className = 'btn btn-outline-secondary btn-sm';
+            minus.textContent = '−';
+            minus.addEventListener('click', function () { updateQuantity(id, quantity - 1); });
+
+            var qty = document.createElement('span');
+            qty.className = 'fw-bold px-2';
+            qty.textContent = quantity;
+
+            var plus = document.createElement('button');
+            plus.type = 'button';
+            plus.className = 'btn btn-outline-secondary btn-sm';
+            plus.textContent = '+';
+            plus.disabled = quantity >= 99;
+            plus.addEventListener('click', function () { updateQuantity(id, quantity + 1); });
+
+            var remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-outline-danger btn-sm';
+            remove.textContent = 'Xóa';
+            remove.addEventListener('click', function () { removeItem(id); });
+
+            controls.appendChild(minus);
+            controls.appendChild(qty);
+            controls.appendChild(plus);
+            controls.appendChild(remove);
+
+            layout.appendChild(info);
+            layout.appendChild(controls);
+            row.appendChild(layout);
+
+            var subtotal = document.createElement('div');
+            subtotal.className = 'text-end fw-bold mt-2';
+            subtotal.textContent = money(price * quantity);
+
+            row.appendChild(subtotal);
+            container.appendChild(row);
+
+            addHidden('Items[' + index + '].ProductID', id);
+            addHidden('Items[' + index + '].Quantity', quantity);
+
+            sum += price * quantity;
+            index++;
+        });
+
+        totalElement.textContent = money(sum);
+        submitButton.disabled = index === 0 || sum <= 0 || sum > maxAmount || index > 50;
+        clearButton.disabled = Object.keys(cart).length === 0;
+        messageBox.classList.add('d-none');
+
+        if (index === 0) showMessage('Giỏ hàng đang trống. Hãy chọn món để tiếp tục.');
+        else if (index > 50) showMessage('Giỏ hàng không được vượt quá 50 món khác nhau.');
+        else if (sum > maxAmount) showMessage('Tổng đơn vượt giới hạn cho phép.');
+    }
+
+    clearButton.addEventListener('click', function () {
+        if (!confirm('Bạn muốn xóa toàn bộ món trong giỏ hàng?')) return;
+        cart = {};
+        localStorage.removeItem(key);
+        renderCart();
+    });
+
+    form.addEventListener('submit', function (event) {
+        if (submitButton.disabled) { event.preventDefault(); return; }
+        submitButton.disabled = true;
+        submitButton.textContent = 'Đang tạo đơn...';
+    });
+
+    renderCart();
+})();
+</script>
+}

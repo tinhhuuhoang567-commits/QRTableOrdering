@@ -1,0 +1,192 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Product>
+@{
+    ViewBag.Title = "Quản lý món ăn";
+    var categories = ViewBag.Categories as IEnumerable<QRTableOrdering.Models.Entities.Category>;
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Món ăn</h1>
+    <button class="btn btn-success" type="button" id="addProduct">Thêm món</button>
+</div>
+@if (categories == null || !categories.Any())
+{
+    <div class="alert alert-warning">Tạo danh mục trước khi thêm món.</div>
+}
+<form id="createCategory" class="row g-2 bg-white p-3 rounded mb-3" method="post" action="@Url.Action("SaveCategory")">
+    @Html.AntiForgeryToken()
+    <div class="col-md-6"><input name="CategoryName" class="form-control" placeholder="Tên danh mục mới" required maxlength="100" /></div>
+    <input type="hidden" name="DisplayOrder" value="0" /><input type="hidden" name="IsActive" value="true" />
+    <div class="col-auto"><button class="btn btn-outline-success" type="submit">Thêm danh mục</button></div>
+</form>
+<div class="table-responsive">
+    <table class="table bg-white align-middle">
+        <thead>
+            <tr>
+                <th style="width:70px">Ảnh</th>
+                <th>Mã</th>
+                <th>Tên món</th>
+                <th>Danh mục</th>
+                <th>Giá</th>
+                <th>Kinh doanh</th>
+                <th>Thứ tự</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var product in Model)
+        {
+            <tr>
+                <td>
+                    @if (!String.IsNullOrWhiteSpace(product.ImagePath))
+                    {
+                        <img src="@Url.Content(product.ImagePath)" alt="@product.ProductName" style="width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid #dee2e6;" />
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">Chưa có</span>
+                    }
+                </td>
+                <td>@product.ProductCode</td>
+                <td>@product.ProductName</td>
+                <td>@product.CategoryName</td>
+                <td>@product.Price.ToString("N0") ₫</td>
+                <td>@(product.IsAvailable ? "Đang bán" : "Tạm ngưng")</td>
+                <td>@product.DisplayOrder</td>
+                <td class="text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-success edit-product"
+                        data-id="@product.ProductID" data-code="@product.ProductCode" data-name="@product.ProductName"
+                        data-category="@product.CategoryID" data-price="@Decimal.Truncate(product.Price).ToString(System.Globalization.CultureInfo.InvariantCulture)" data-description="@product.Description"
+                        data-image="@product.ImagePath" data-available="@(product.IsAvailable ? "true" : "false")" data-order="@product.DisplayOrder">Sửa</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger delete-product" data-id="@product.ProductID">Xóa</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<div class="modal fade" id="productModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+    <form id="productForm" method="post" action="@Url.Action("Create")" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="ProductID" value="0" />
+        <div class="modal-header"><h2 class="modal-title h5" id="productModalTitle">Thêm món</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+        <div class="modal-body">
+            <label class="form-label" for="ProductCode">Mã món</label><input id="ProductCode" name="ProductCode" class="form-control mb-2" required maxlength="40" />
+            <label class="form-label" for="ProductName">Tên món</label><input id="ProductName" name="ProductName" class="form-control mb-2" required maxlength="160" />
+            <label class="form-label" for="CategoryID">Danh mục</label><select id="CategoryID" name="CategoryID" class="form-select mb-2" required>
+                @if (categories != null) { foreach (var category in categories) { <option value="@category.CategoryID">@category.CategoryName</option> } }
+            </select>
+            <label class="form-label" for="Price">Giá (VND)</label><input id="Price" name="Price" type="number" step="1" min="0" class="form-control mb-2" required />
+            <label class="form-label" for="Description">Mô tả</label><textarea id="Description" name="Description" class="form-control mb-2" maxlength="1000"></textarea>
+            
+            <label class="form-label" for="imageFile">Hình ảnh món ăn (Tải lên từ máy tính - JPG, PNG tối đa 5MB)</label>
+            <input id="imageFile" name="imageFile" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="form-control mb-2" />
+            <div id="imagePreviewWrap" class="mb-2" style="display:none;">
+                <img id="imagePreview" src="" alt="Xem trước ảnh" style="max-height:120px;border-radius:8px;border:1px solid #ced4da;padding:2px;" />
+            </div>
+            <label class="form-label text-muted small" for="ImagePath">Hoặc đường dẫn ảnh hiện tại (tự động điền khi tải ảnh)</label>
+            <input id="ImagePath" name="ImagePath" class="form-control form-control-sm mb-2" maxlength="500" placeholder="/Uploads/Products/..." />
+
+            <label class="form-label" for="IsAvailable">Trạng thái</label><select id="IsAvailable" name="IsAvailable" class="form-select mb-2"><option value="true">Đang bán</option><option value="false">Tạm ngưng</option></select>
+            <label class="form-label" for="DisplayOrder">Thứ tự hiển thị</label><input id="DisplayOrder" name="DisplayOrder" type="number" class="form-control" value="0" required />
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">Lưu món</button></div>
+    </form>
+</div></div></div>
+@section scripts {
+<script>
+(function () {
+    var modalElement = document.getElementById('productModal');
+    var modal = new bootstrap.Modal(modalElement);
+    var form = document.getElementById('productForm');
+    var fileInput = document.getElementById('imageFile');
+    var previewWrap = document.getElementById('imagePreviewWrap');
+    var previewImg = document.getElementById('imagePreview');
+
+    function setValue(name, value) { form.elements[name].value = value == null ? '' : value; }
+    function updatePreview(src) {
+        if (src) {
+            previewImg.src = src;
+            previewWrap.style.display = 'block';
+        } else {
+            previewImg.src = '';
+            previewWrap.style.display = 'none';
+        }
+    }
+
+    fileInput.addEventListener('change', function () {
+        if (this.files && this.files[0]) {
+            var reader = new FileReader();
+            reader.onload = function (e) { updatePreview(e.target.result); };
+            reader.readAsDataURL(this.files[0]);
+        }
+    });
+
+    document.getElementById('addProduct').addEventListener('click', function () {
+        form.action = '@Url.Action("Create")';
+        document.getElementById('productModalTitle').textContent = 'Thêm món';
+        form.reset();
+        fileInput.value = '';
+        updatePreview('');
+        setValue('ProductID', '0');
+        setValue('IsAvailable', 'true');
+        setValue('DisplayOrder', '0');
+        if (form.elements['CategoryID'].options.length > 0) {
+            form.elements['CategoryID'].selectedIndex = 0;
+        }
+        modal.show();
+    });
+
+    document.querySelectorAll('.edit-product').forEach(function (button) {
+        button.addEventListener('click', function () {
+            form.action = '@Url.Action("Update")';
+            document.getElementById('productModalTitle').textContent = 'Sửa món';
+            fileInput.value = '';
+            setValue('ProductID', button.dataset.id); setValue('ProductCode', button.dataset.code);
+            setValue('ProductName', button.dataset.name); setValue('CategoryID', button.dataset.category);
+            setValue('Price', button.dataset.price); setValue('Description', button.dataset.description);
+            setValue('ImagePath', button.dataset.image); setValue('IsAvailable', button.dataset.available);
+            setValue('DisplayOrder', button.dataset.order || '0');
+            updatePreview(button.dataset.image || '');
+            modal.show();
+        });
+    });
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        if (!form.elements['DisplayOrder'].value) form.elements['DisplayOrder'].value = '0';
+        var formData = new FormData(form);
+        var response = await fetch(form.action, {
+            method: 'POST',
+            body: formData
+        });
+        if (!response.ok) { alert(await response.text()); return; }
+        location.reload();
+    });
+
+    document.querySelectorAll('.delete-product').forEach(function (button) {
+        button.addEventListener('click', async function () {
+            if (!confirm('Xóa món này khỏi thực đơn?')) return;
+            var data = new URLSearchParams();
+            data.append('id', button.dataset.id);
+            data.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]').value);
+            var response = await fetch('@Url.Action("Delete")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: data.toString()
+            });
+            if (response.ok) location.reload(); else alert(await response.text());
+        });
+    });
+
+    document.getElementById('createCategory').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var data = new URLSearchParams(new FormData(this));
+        var response = await fetch(this.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: data.toString()
+        });
+        if (response.ok) location.reload(); else alert(await response.text());
+    });
+})();
+</script>
+}

@@ -1,0 +1,3 @@
+@model QRTableOrdering.Models.Entities.Product
+@{ViewBag.Title=Model.ProductName;}
+<div class="row g-4"><div class="col-md-6">@if(!String.IsNullOrEmpty(Model.ImagePath)){<img src="@Model.ImagePath" class="img-fluid rounded" alt="@Model.ProductName"/>}</div><div class="col-md-6"><h1 class="h3">@Model.ProductName</h1><p>@Model.Description</p><p class="price fs-4">@Model.Price.ToString("N0") ₫</p><p>@(Model.IsAvailable?"Còn món":"Tạm hết")</p>@Html.ActionLink("Về thực đơn","Index",null,new{@class="btn btn-success"})</div></div>

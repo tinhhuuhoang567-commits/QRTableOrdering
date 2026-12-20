@@ -1,0 +1,5 @@
+﻿@model IEnumerable<QRTableOrdering.DAO.AuditEntry>
+@{ViewBag.Title="Nhật ký hoạt động";}
+<h1 class="h3">Nhật ký hoạt động hệ thống</h1>
+<form class="row g-2 mb-3"><div class="col-auto"><label class="form-label">Từ</label><input class="form-control" name="from" type="date" value="@(ViewBag.From==null?"":((DateTime)ViewBag.From).ToString("yyyy-MM-dd"))"/></div><div class="col-auto"><label class="form-label">Đến</label><input class="form-control" name="to" type="date" value="@(ViewBag.To==null?"":((DateTime)ViewBag.To).ToString("yyyy-MM-dd"))"/></div><div class="col-auto align-self-end"><button class="btn btn-success">Lọc</button></div></form>
+<div class="table-responsive"><table class="table table-sm table-striped bg-white"><thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th><th>IP</th></tr></thead><tbody>@foreach(var row in Model){<tr><td>@row.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td>@row.UserName</td><td>@row.Action</td><td>@row.EntityName @row.EntityID</td><td>@row.Details</td><td>@row.IpAddress</td></tr>}</tbody></table></div>

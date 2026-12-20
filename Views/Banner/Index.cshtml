@@ -1,0 +1,154 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Banner>
+@{
+    ViewBag.Title = "Quản lý Banner";
+}
+<h1 class="h3 mb-3">Quản lý Banner Khuyến Mãi</h1>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <form id="bannerForm" action="@Url.Action("Save")" method="post" enctype="multipart/form-data" class="card card-body">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="BannerID" value="0" />
+            <h2 class="h5" id="bannerFormTitle">Tạo banner mới</h2>
+
+            <label class="form-label">Tiêu đề</label>
+            <input name="Title" class="form-control mb-2" required maxlength="160" />
+
+            <label class="form-label">Chọn ảnh Banner từ máy tính (JPG, PNG, WEBP)</label>
+            <input type="file" name="imageFile" id="bannerImageFile" accept=".jpg,.jpeg,.png,.webp,image/*" class="form-control mb-2" />
+            <div id="bannerPreviewWrap" class="mb-2" style="display:none;">
+                <img id="bannerPreviewImg" src="" alt="Preview" style="max-height:110px;border-radius:8px;border:1px solid #ced4da;" />
+            </div>
+
+            <label class="form-label small text-muted">Hoặc đường dẫn ảnh hiện tại</label>
+            <input name="ImagePath" class="form-control form-control-sm mb-2" maxlength="500" placeholder="/Uploads/Banners/..." />
+
+            <label class="form-label">Liên kết đích (Tùy chọn, bắt đầu bằng http:// hoặc https://)</label>
+            <input name="LinkUrl" class="form-control mb-2" maxlength="500" />
+
+            <label class="form-label">Nội dung mô tả</label>
+            <textarea name="Content" class="form-control mb-2" maxlength="2000"></textarea>
+
+            <label class="form-label">Thứ tự hiển thị</label>
+            <input name="DisplayOrder" type="number" value="0" class="form-control mb-2" />
+
+            <label class="form-label">Bắt đầu hiển thị</label>
+            <input name="StartsAt" type="datetime-local" class="form-control mb-2" />
+
+            <label class="form-label">Kết thúc hiển thị</label>
+            <input name="EndsAt" type="datetime-local" class="form-control mb-2" />
+
+            <label class="form-label">Trạng thái</label>
+            <select name="IsActive" class="form-select mb-3">
+                <option value="true">Đang bật</option>
+                <option value="false">Đã tắt</option>
+            </select>
+
+            <div class="d-flex gap-2">
+                <button id="saveBanner" class="btn btn-success">Lưu banner</button>
+                <button id="cancelBannerEdit" class="btn btn-outline-secondary d-none" type="button">Hủy sửa</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="row g-3">
+            @foreach (var banner in Model)
+            {
+                <div class="col-md-6">
+                    <div class="card h-100">
+                        <img src="@Url.Content(banner.ImagePath)" class="card-img-top" alt="@banner.Title" style="height: 150px; object-fit: cover;" />
+                        <div class="card-body">
+                            <h2 class="h6">@banner.Title</h2>
+                            <p class="small text-muted">Thứ tự @banner.DisplayOrder · @(banner.IsActive ? "Đang bật" : "Đã tắt")</p>
+                            <button type="button" class="btn btn-sm btn-outline-success edit-banner"
+                                data-id="@banner.BannerID" data-title="@banner.Title" data-image="@banner.ImagePath"
+                                data-link="@banner.LinkUrl" data-content="@banner.Content" data-order="@banner.DisplayOrder"
+                                data-start="@(banner.StartsAt.HasValue ? banner.StartsAt.Value.ToString("yyyy-MM-dd'T'HH:mm") : "")"
+                                data-end="@(banner.EndsAt.HasValue ? banner.EndsAt.Value.ToString("yyyy-MM-dd'T'HH:mm") : "")"
+                                data-active="@(banner.IsActive ? "true" : "false")">Sửa</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger delete-banner" data-id="@banner.BannerID">Xóa</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+@section scripts {
+<script>
+(function () {
+    var form = document.getElementById('bannerForm');
+    var saveButton = document.getElementById('saveBanner');
+    var cancelButton = document.getElementById('cancelBannerEdit');
+    var fileInput = document.getElementById('bannerImageFile');
+    var previewWrap = document.getElementById('bannerPreviewWrap');
+    var previewImg = document.getElementById('bannerPreviewImg');
+
+    function setPreview(src) {
+        if (src) { previewImg.src = src; previewWrap.style.display = 'block'; }
+        else { previewImg.src = ''; previewWrap.style.display = 'none'; }
+    }
+
+    fileInput.addEventListener('change', function () {
+        if (this.files && this.files[0]) {
+            var r = new FileReader();
+            r.onload = function (e) { setPreview(e.target.result); };
+            r.readAsDataURL(this.files[0]);
+        }
+    });
+
+    function resetForm() {
+        form.reset();
+        fileInput.value = '';
+        setPreview('');
+        form.elements.BannerID.value = '0';
+        document.getElementById('bannerFormTitle').textContent = 'Tạo banner mới';
+        saveButton.textContent = 'Lưu banner';
+        cancelButton.classList.add('d-none');
+    }
+
+    document.querySelectorAll('.edit-banner').forEach(function (button) {
+        button.addEventListener('click', function () {
+            fileInput.value = '';
+            form.elements.BannerID.value = button.dataset.id;
+            form.elements.Title.value = button.dataset.title;
+            form.elements.ImagePath.value = button.dataset.image;
+            form.elements.LinkUrl.value = button.dataset.link;
+            form.elements.Content.value = button.dataset.content;
+            form.elements.DisplayOrder.value = button.dataset.order;
+            form.elements.StartsAt.value = button.dataset.start;
+            form.elements.EndsAt.value = button.dataset.end;
+            form.elements.IsActive.value = button.dataset.active;
+            setPreview(button.dataset.image || '');
+            document.getElementById('bannerFormTitle').textContent = 'Sửa banner';
+            saveButton.textContent = 'Lưu thay đổi';
+            cancelButton.classList.remove('d-none');
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    cancelButton.addEventListener('click', resetForm);
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var response = await fetch(this.action, { method: 'POST', body: new FormData(this) });
+        if (response.ok) location.reload(); else alert(await response.text());
+    });
+
+    document.querySelectorAll('.delete-banner').forEach(function (button) {
+        button.addEventListener('click', async function () {
+            if (!confirm('Xóa banner này?')) return;
+            var data = new URLSearchParams();
+            data.append('id', button.dataset.id);
+            data.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]').value);
+            var response = await fetch('@Url.Action("Delete")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: data.toString()
+            });
+            if (response.ok) location.reload(); else alert(await response.text());
+        });
+    });
+})();
+</script>
+}

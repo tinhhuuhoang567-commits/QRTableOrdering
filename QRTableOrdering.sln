@@ -1,0 +1,18 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{349C5851-65DF-11DA-9384-00065B846F21}") = "QRTableOrdering", "QRTableOrdering.csproj", "{DA3CC563-7AE7-442E-9E91-79D3078406F7}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DA3CC563-7AE7-442E-9E91-79D3078406F7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DA3CC563-7AE7-442E-9E91-79D3078406F7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DA3CC563-7AE7-442E-9E91-79D3078406F7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DA3CC563-7AE7-442E-9E91-79D3078406F7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

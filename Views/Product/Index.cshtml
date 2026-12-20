@@ -1,0 +1,104 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Product>
+@using QRTableOrdering.Models.Entities
+@{
+    ViewBag.Title = "Thực đơn tại rạp";
+}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">🍿 Thực đơn Bắp Nước &amp; Combo</h1>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-success fs-6">🎬 Vị trí: @Session["TableName"]</span>
+            <span class="text-muted small">Khách hàng: <strong>@Session["CustomerName"]</strong></span>
+        </div>
+    </div>
+    <input id="productSearch" class="form-control" style="max-width:260px" placeholder="Tìm món ăn, combo..." />
+</div>
+
+<div class="d-flex gap-2 overflow-auto mb-3 pb-1">
+    <button class="btn btn-success category-filter" data-category="0">Tất cả món</button>
+    @foreach (Category category in (IEnumerable<Category>)ViewBag.Categories)
+    {
+        <button class="btn btn-outline-success category-filter" data-category="@category.CategoryID">@category.CategoryName</button>
+    }
+</div>
+
+<div class="row g-3">
+    @foreach (var product in Model)
+    {
+        <div class="col-6 col-lg-3 product-item" data-category="@product.CategoryID" data-search="@product.ProductName.ToLowerInvariant()">
+            <div class="card product-card h-100">
+                @if (!String.IsNullOrEmpty(product.ImagePath))
+                {
+                    <img src="@Url.Content(product.ImagePath)" class="card-img-top" alt="@product.ProductName" style="height: 170px; object-fit: cover;" />
+                }
+                <div class="card-body d-flex flex-column">
+                    <h2 class="h6 fw-bold">@product.ProductName</h2>
+                    <p class="small text-muted flex-grow-1">@product.Description</p>
+                    <div class="price mb-2">@product.Price.ToString("N0") ₫</div>
+                    <button class="btn btn-success add-to-cart"
+                            data-id="@product.ProductID"
+                            data-name="@product.ProductName"
+                            data-price="@product.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                        + Thêm vào giỏ
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<a href="@Url.Action("Checkout", "Order")" class="btn btn-success sticky-cart shadow">
+    🛒 Giỏ hàng (@Session["TableName"]) · <span id="cartCount">0</span> món
+</a>
+
+@section scripts {
+<script>
+(function () {
+    var key = 'qr-cart-@Session["TableSessionID"]';
+    var cart = {};
+    try { cart = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { cart = {}; }
+
+    function save() {
+        localStorage.setItem(key, JSON.stringify(cart));
+        var totalQty = Object.keys(cart).reduce(function (s, k) { return s + (cart[k].qty || 0); }, 0);
+        document.getElementById('cartCount').textContent = totalQty;
+    }
+
+    document.querySelectorAll('.add-to-cart').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var id = b.dataset.id;
+            if (!cart[id]) cart[id] = { name: b.dataset.name, price: b.dataset.price, qty: 0 };
+            cart[id].qty = Math.min(99, cart[id].qty + 1);
+            save();
+            var oldText = b.textContent;
+            b.textContent = '✓ Đã thêm (' + cart[id].qty + ')';
+            setTimeout(function () { b.textContent = oldText; }, 700);
+        });
+    });
+
+    document.querySelectorAll('.category-filter').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('.category-filter').forEach(function (x) {
+                x.classList.remove('btn-success');
+                x.classList.add('btn-outline-success');
+            });
+            b.classList.remove('btn-outline-success');
+            b.classList.add('btn-success');
+            var c = b.dataset.category;
+            document.querySelectorAll('.product-item').forEach(function (x) {
+                x.hidden = c !== '0' && x.dataset.category !== c;
+            });
+        });
+    });
+
+    document.getElementById('productSearch').addEventListener('input', function () {
+        var q = this.value.toLowerCase();
+        document.querySelectorAll('.product-item').forEach(function (x) {
+            x.hidden = x.dataset.search.indexOf(q) < 0;
+        });
+    });
+
+    save();
+})();
+</script>
+}

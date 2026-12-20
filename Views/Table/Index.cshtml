@@ -1,0 +1,584 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Table>
+@using System.Linq
+@{
+    ViewBag.Title = "Quản lý Rạp & Ghế VIP (Mã QR theo từng ghế)";
+    var areas = Model
+        .Select(t => String.IsNullOrWhiteSpace(t.AreaName) ? "Khu vực chung" : t.AreaName.Trim())
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(a => a)
+        .ToList();
+}
+
+<style>
+    .seat-qr-thumb {
+        width: 64px;
+        height: 64px;
+        object-fit: contain;
+        background: #fff;
+        padding: 4px;
+        border-radius: 8px;
+        border: 1px solid rgba(89, 255, 58, 0.4);
+        cursor: pointer;
+        transition: transform 0.15s ease;
+    }
+    .seat-qr-thumb:hover {
+        transform: scale(1.08);
+    }
+    @@media print {
+        nav, footer, .no-print { display: none !important; }
+        body { background: #fff !important; color: #000 !important; }
+        .print-qr-grid { display: flex !important; flex-wrap: wrap !important; gap: 16px !important; }
+        .print-qr-card { border: 2px solid #000 !important; padding: 12px !important; width: 210px !important; text-align: center !important; page-break-inside: avoid !important; background: #fff !important; color: #000 !important; }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
+    <div>
+        <h1 class="h3 mb-1">🎬 Quản lý Rạp &amp; Sơ đồ Ghế QR</h1>
+        <p class="text-muted small mb-0">
+            Mỗi rạp có số lượng ghế tùy chỉnh và mỗi ghế sở hữu một mã QR riêng biệt (Quét mã hiển thị đúng <strong>Rạp X - Ghế Y</strong>).
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" id="btnRegenAllSystem" class="btn btn-warning">
+            🔄 Tạo lại QR Tất Cả Ghế (@Model.Count())
+        </button>
+        <button type="button" id="btnPrintQrSheet" class="btn btn-outline-success">
+            🖨️ In Bảng Mã QR
+        </button>
+    </div>
+</div>
+
+<div id="qrResultAlert" class="alert d-none mb-3 no-print" role="status"></div>
+
+<div class="row g-3 mb-4 no-print">
+    <!-- KHỞI TẠO RẠP & SỐ LƯỢNG GHẾ TỰ ĐỘNG -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 text-neon mb-2">⚡ Khởi tạo Rạp &amp; Số lượng Ghế tự động</h2>
+                <p class="small text-muted mb-3">
+                    Nhập tên rạp (VD: <strong>Rạp 1</strong>, <strong>Rạp 2</strong>) và số ghế muốn có. Hệ thống sẽ tự tạo đủ từng ghế (<em>Rạp 1 - Ghế 1</em>, <em>Rạp 1 - Ghế 2</em>...) với mã QR độc lập không trùng lặp.
+                </p>
+                <form id="generateCinemaForm" action="@Url.Action("GenerateCinemaSeats", "Table")" method="post" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="col-sm-5">
+                        <label class="form-label small fw-semibold">Tên Rạp / Phòng chiếu</label>
+                        <input name="cinemaName" id="cinemaNameInput" class="form-control" placeholder="VD: Rạp 1" required maxlength="60" list="existingCinemaList" />
+                        <datalist id="existingCinemaList">
+                            @foreach (var area in areas)
+                            {
+                                <option value="@area"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small fw-semibold">Số lượng ghế</label>
+                        <input name="seatCount" type="number" min="1" max="500" value="20" class="form-control" required />
+                    </div>
+                    <div class="col-sm-4">
+                        <input type="hidden" name="syncExactCount" value="true" />
+                        <button type="submit" class="btn btn-success w-100">
+                            + Tạo / Đồng bộ Ghế &amp; QR
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- THÊM LẺ 1 GHẾ / BÀN VIP -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 text-neon mb-2">➕ Thêm lẻ 1 Ghế / Bàn Lounge</h2>
+                <p class="small text-muted mb-3">Dùng khi muốn thêm riêng 1 ghế VIP hoặc bàn khu vực sảnh chờ.</p>
+                <form id="createSingleForm" action="@Url.Action("Create", "Table")" method="post" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="col-sm-4">
+                        <label class="form-label small">Mã định danh</label>
+                        <input name="TableCode" class="form-control" placeholder="VD: R1-VIP1" required maxlength="30" />
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small">Tên Rạp</label>
+                        <input name="AreaName" class="form-control" placeholder="VD: Rạp 1" required maxlength="80" />
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small">Tên Ghế</label>
+                        <input name="TableName" class="form-control" placeholder="VD: Ghế 1" required maxlength="80" />
+                    </div>
+                    <input type="hidden" name="Status" value="Available" />
+                    <input type="hidden" name="IsOrderingEnabled" value="true" />
+                    <div class="col-12 mt-2">
+                        <button type="submit" class="btn btn-outline-success btn-sm w-100">Tạo ghế lẻ &amp; Sinh QR</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- THANH LỌC THEO TỪNG RẠP & TẠO LẠI QR THEO RẠP -->
+<div class="card shadow-sm mb-3 no-print">
+    <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap" id="hallFilterButtons">
+            <button type="button" class="btn btn-sm btn-success hall-filter active" data-hall="ALL">
+                Tất cả các rạp (@Model.Count() ghế)
+            </button>
+            @foreach (var area in areas)
+            {
+                int countInArea = Model.Count(t => String.Equals((t.AreaName ?? "Khu vực chung").Trim(), area, StringComparison.OrdinalIgnoreCase));
+                <button type="button" class="btn btn-sm btn-outline-success hall-filter" data-hall="@area">
+                    🎬 @area (@countInArea ghế)
+                </button>
+            }
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" id="btnRegenSelectedHall" class="btn btn-sm btn-outline-warning d-none">
+                🔄 Tạo lại QR cả rạp đang chọn
+            </button>
+            <button type="button" id="btnDeleteSelectedHall" class="btn btn-sm btn-outline-danger d-none">
+                🗑️ Xóa rạp này
+            </button>
+            <input type="search" id="seatSearchInput" class="form-control form-control-sm" style="width: 200px;" placeholder="Tìm rạp / số ghế..." />
+        </div>
+    </div>
+</div>
+
+<!-- DANH SÁCH GHẾ & MÃ QR TRỰC QUAN -->
+<div class="table-responsive no-print">
+    <table class="table bg-white align-middle" id="seatsTable">
+        <thead>
+            <tr>
+                <th style="width: 85px;">Mã QR</th>
+                <th>Mã ghế</th>
+                <th>Rạp</th>
+                <th>Hiển thị trên máy khách</th>
+                <th>Trạng thái</th>
+                <th>Nhận đơn</th>
+                <th>Phiên phục vụ</th>
+                <th class="text-end">Thao tác QR &amp; Quản lý</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var table in Model)
+            {
+                string hallName = String.IsNullOrWhiteSpace(table.AreaName) ? "Khu vực chung" : table.AreaName.Trim();
+                string qrImgUrl = Url.Action("QrCode", "Table", new { id = table.TableID, token = table.QrToken });
+                string qrDownloadUrl = Url.Action("QrCode", "Table", new { id = table.TableID, token = table.QrToken, download = true });
+                string directOrderUrl = QRTableOrdering.Config.AppSettings.QrPublicBaseUrl + "/q/" + System.Web.HttpUtility.UrlEncode(table.QrToken ?? "");
+
+                <tr class="seat-row"
+                    data-id="@table.TableID"
+                    data-hall="@hallName"
+                    data-search="@((table.TableCode + " " + table.TableName + " " + hallName).ToLowerInvariant())">
+                    <td>
+                        <img src="@qrImgUrl"
+                             alt="QR @table.TableName"
+                             class="seat-qr-thumb preview-qr-btn"
+                             data-id="@table.TableID"
+                             data-name="@table.TableName"
+                             data-code="@table.TableCode"
+                             data-img="@qrImgUrl"
+                             data-download="@qrDownloadUrl"
+                             data-url="@directOrderUrl"
+                             title="Bấm để phóng to mã QR" />
+                    </td>
+                    <td><code>@table.TableCode</code></td>
+                    <td><span class="badge bg-dark border border-secondary">@hallName</span></td>
+                    <td><strong class="text-neon seat-name-cell">@table.TableName</strong></td>
+                    <td>
+                        @if (table.Status == "Occupied")
+                        {
+                            <span class="badge bg-warning text-dark">Đang có khách</span>
+                        }
+                        else if (table.Status == "Locked")
+                        {
+                            <span class="badge bg-danger">Tạm khóa</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">Sẵn sàng</span>
+                        }
+                    </td>
+                    <td>@(table.IsOrderingEnabled ? "Mở" : "Tạm dừng")</td>
+                    <td>@(table.ActiveSessionID.HasValue ? "Đang mở phiên #" + table.ActiveSessionID.Value : "—")</td>
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                            <a href="@directOrderUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info" title="Mở thử giao diện khách hàng của ghế này">
+                                🔗 Mở link
+                            </a>
+                            <a href="@qrDownloadUrl" class="btn btn-sm btn-outline-light" title="Tải ảnh PNG mã QR của ghế này">
+                                ⬇️ Tải QR
+                            </a>
+                            <button type="button" class="btn btn-sm btn-outline-success regenerate-single" data-id="@table.TableID" data-name="@table.TableName">
+                                🔄 Regen QR
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary edit-seat-btn"
+                                    data-id="@table.TableID"
+                                    data-code="@table.TableCode"
+                                    data-area="@table.AreaName"
+                                    data-name="@table.TableName"
+                                    data-status="@table.Status"
+                                    data-ordering="@(table.IsOrderingEnabled ? "true" : "false")">
+                                ✏️ Sửa
+                            </button>
+                            @if (table.ActiveSessionID.HasValue)
+                            {
+                                <form action="@Url.Action("CloseSession", "Table", new { id = table.TableID })" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button class="btn btn-sm btn-warning" type="submit">Đóng phiên</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger delete-seat-btn" data-id="@table.TableID" data-name="@table.TableName">
+                                    ✕
+                                </button>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- BẢNG IN MÃ QR (HIỂN THỊ KHI BẤM IN) -->
+<div class="d-none print-qr-grid">
+    @foreach (var table in Model)
+    {
+        string qrImgUrl = Url.Action("QrCode", "Table", new { id = table.TableID, token = table.QrToken });
+        <div class="print-qr-card" data-hall="@(String.IsNullOrWhiteSpace(table.AreaName) ? "Khu vực chung" : table.AreaName.Trim())">
+            <div style="font-weight: 800; font-size: 13px;">@QRTableOrdering.Config.AppSettings.ApplicationName</div>
+            <img src="@qrImgUrl" alt="@table.TableName" style="width: 160px; height: 160px; margin: 6px auto; display: block;" />
+            <div style="font-weight: 700; font-size: 15px;">@table.TableName</div>
+            <div style="font-size: 11px; color: #444;">Mã: @table.TableCode · Quét để gọi món</div>
+        </div>
+    }
+</div>
+
+<!-- MODAL XEM PHÓNG TO MÃ QR -->
+<div class="modal fade no-print" id="qrPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content text-center">
+            <div class="modal-header">
+                <h2 class="modal-title h6 fw-bold" id="modalSeatTitle">Mã QR Ghế</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="bg-white p-3 rounded d-inline-block mb-2">
+                    <img id="modalQrImage" src="" alt="QR" style="width: 220px; height: 220px;" />
+                </div>
+                <div class="small text-muted mb-2" id="modalSeatCode"></div>
+                <div class="d-grid gap-2">
+                    <a id="modalOpenLink" href="#" target="_blank" class="btn btn-sm btn-success">🔗 Quét thử / Mở trang đặt món</a>
+                    <a id="modalDownloadLink" href="#" class="btn btn-sm btn-outline-light">⬇️ Tải ảnh QR (.PNG)</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL SỬA GHẾ -->
+<div class="modal fade no-print" id="editSeatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="editSeatForm" action="@Url.Action("Update", "Table")" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="TableID" id="editTableID" />
+                <div class="modal-header">
+                    <h2 class="modal-title h5">Chỉnh sửa thông tin Ghế / Bàn</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label">Mã ghế</label>
+                        <input name="TableCode" id="editTableCode" class="form-control" required maxlength="30" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Tên Rạp</label>
+                        <input name="AreaName" id="editAreaName" class="form-control" required maxlength="80" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Tên hiển thị (VD: Rạp 1 - Ghế 1)</label>
+                        <input name="TableName" id="editTableName" class="form-control" required maxlength="80" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Trạng thái ghế</label>
+                        <select name="Status" id="editStatus" class="form-select">
+                            <option value="Available">Available (Sẵn sàng)</option>
+                            <option value="Occupied">Occupied (Đang có khách)</option>
+                            <option value="Locked">Locked (Tạm khóa)</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Cho phép đặt món</label>
+                        <select name="IsOrderingEnabled" id="editOrdering" class="form-select">
+                            <option value="true">Mở nhận đơn</option>
+                            <option value="false">Tạm ngưng</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-success">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script>
+(function () {
+    'use strict';
+
+    var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+    var csrfToken = tokenInput ? tokenInput.value : '';
+    var alertBox = document.getElementById('qrResultAlert');
+    var currentHall = 'ALL';
+
+    function showNotice(msg, isError) {
+        alertBox.textContent = msg;
+        alertBox.className = 'alert mb-3 no-print ' + (isError ? 'alert-danger' : 'alert-success');
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // 1. Khởi tạo Rạp & Số ghế tự động
+    var genForm = document.getElementById('generateCinemaForm');
+    genForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var btn = genForm.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        try {
+            var body = new URLSearchParams(new FormData(genForm));
+            var res = await fetch(genForm.action, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.toString()
+            });
+            if (!res.ok) {
+                showNotice(await res.text(), true);
+                return;
+            }
+            var data = await res.json();
+            showNotice(data.message || 'Khởi tạo ghế thành công!', false);
+            setTimeout(function () { location.reload(); }, 700);
+        } catch (err) {
+            showNotice('Lỗi kết nối máy chủ.', true);
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    // 2. Thêm ghế lẻ
+    var singleForm = document.getElementById('createSingleForm');
+    singleForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var body = new URLSearchParams(new FormData(singleForm));
+        var res = await fetch(singleForm.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        if (!res.ok) {
+            showNotice(await res.text(), true);
+            return;
+        }
+        location.reload();
+    });
+
+    // 3. Lọc theo Rạp & Tìm kiếm
+    var regenHallBtn = document.getElementById('btnRegenSelectedHall');
+    var deleteHallBtn = document.getElementById('btnDeleteSelectedHall');
+    var searchInput = document.getElementById('seatSearchInput');
+
+    function applyFilter() {
+        var q = (searchInput.value || '').trim().toLowerCase();
+        document.querySelectorAll('.seat-row').forEach(function (row) {
+            var matchHall = (currentHall === 'ALL') || (row.dataset.hall.toLowerCase() === currentHall.toLowerCase());
+            var matchSearch = !q || row.dataset.search.indexOf(q) >= 0;
+            row.hidden = !(matchHall && matchSearch);
+        });
+
+        document.querySelectorAll('.print-qr-card').forEach(function (card) {
+            var matchHall = (currentHall === 'ALL') || (card.dataset.hall.toLowerCase() === currentHall.toLowerCase());
+            card.style.display = matchHall ? '' : 'none';
+        });
+
+        if (currentHall === 'ALL') {
+            regenHallBtn.classList.add('d-none');
+            deleteHallBtn.classList.add('d-none');
+        } else {
+            regenHallBtn.classList.remove('d-none');
+            regenHallBtn.textContent = '🔄 Tạo lại QR tất cả ghế ' + currentHall;
+            deleteHallBtn.classList.remove('d-none');
+            deleteHallBtn.textContent = '🗑️ Xóa ' + currentHall;
+        }
+    }
+
+    document.querySelectorAll('.hall-filter').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            document.querySelectorAll('.hall-filter').forEach(function (b) {
+                b.classList.remove('btn-success', 'active');
+                b.classList.add('btn-outline-success');
+            });
+            btn.classList.remove('btn-outline-success');
+            btn.classList.add('btn-success', 'active');
+            currentHall = btn.dataset.hall;
+            if (currentHall !== 'ALL') {
+                document.getElementById('cinemaNameInput').value = currentHall;
+            }
+            applyFilter();
+        });
+    });
+
+    searchInput.addEventListener('input', applyFilter);
+
+    // 4. Tạo lại QR cho 1 ghế
+    document.querySelectorAll('.regenerate-single').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+            if (!confirm('Tạo mã QR mới cho "' + btn.dataset.name + '"? Mã QR cũ của ghế này sẽ bị vô hiệu hóa.')) return;
+            btn.disabled = true;
+            try {
+                var body = new URLSearchParams();
+                body.append('id', btn.dataset.id);
+                body.append('__RequestVerificationToken', csrfToken);
+                var res = await fetch('@Url.Action("RegenerateQr", "Table")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                    body: body.toString()
+                });
+                if (!res.ok) {
+                    showNotice(await res.text(), true);
+                    return;
+                }
+                var data = await res.json();
+                var row = btn.closest('tr');
+                if (row) {
+                    var img = row.querySelector('.seat-qr-thumb');
+                    if (img) {
+                        img.src = data.imageUrl;
+                        img.dataset.img = data.imageUrl;
+                        img.dataset.url = data.qrUrl;
+                    }
+                    var openLink = row.querySelector('a.btn-outline-info');
+                    if (openLink) openLink.href = data.qrUrl;
+                    var dlLink = row.querySelector('a.btn-outline-light');
+                    if (dlLink) dlLink.href = data.imageUrl + '&download=true';
+                }
+                showNotice('Đã tạo mã QR mới cho ' + data.tableName + ' thành công!', false);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    });
+
+    // 5. Tạo lại QR cho Tất Cả Ghế (Toàn hệ thống hoặc Theo Rạp)
+    async function bulkRegen(areaName) {
+        var label = areaName ? ('tất cả các ghế thuộc "' + areaName + '"') : 'TẤT CẢ các ghế trong toàn bộ các rạp';
+        if (!confirm('Bạn có chắc chắn muốn tạo mới lại mã QR cho ' + label + ' không? Mỗi ghế sẽ nhận một mã QR mới độc lập.')) return;
+
+        var body = new URLSearchParams();
+        if (areaName) body.append('areaName', areaName);
+        body.append('__RequestVerificationToken', csrfToken);
+
+        var res = await fetch('@Url.Action("RegenerateAllQr", "Table")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        if (!res.ok) {
+            showNotice(await res.text(), true);
+            return;
+        }
+        var data = await res.json();
+        showNotice(data.message, false);
+        setTimeout(function () { location.reload(); }, 800);
+    }
+
+    document.getElementById('btnRegenAllSystem').addEventListener('click', function () {
+        bulkRegen('');
+    });
+
+    regenHallBtn.addEventListener('click', function () {
+        if (currentHall && currentHall !== 'ALL') bulkRegen(currentHall);
+    });
+
+    // 6. Xóa ghế hoặc xóa rạp
+    document.querySelectorAll('.delete-seat-btn').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+            if (!confirm('Xóa "' + btn.dataset.name + '" khỏi danh sách?')) return;
+            var body = new URLSearchParams();
+            body.append('id', btn.dataset.id);
+            body.append('__RequestVerificationToken', csrfToken);
+            var res = await fetch('@Url.Action("Delete", "Table")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.toString()
+            });
+            if (res.ok) location.reload();
+            else showNotice(await res.text(), true);
+        });
+    });
+
+    deleteHallBtn.addEventListener('click', async function () {
+        if (!currentHall || currentHall === 'ALL') return;
+        if (!confirm('Xóa toàn bộ các ghế đang trống của "' + currentHall + '"?')) return;
+        var body = new URLSearchParams();
+        body.append('areaName', currentHall);
+        body.append('__RequestVerificationToken', csrfToken);
+        var res = await fetch('@Url.Action("DeleteCinemaHall", "Table")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        if (res.ok) location.reload();
+        else showNotice(await res.text(), true);
+    });
+
+    // 7. Xem phóng to QR & Sửa ghế
+    var previewModal = new bootstrap.Modal(document.getElementById('qrPreviewModal'));
+    document.querySelectorAll('.preview-qr-btn').forEach(function (img) {
+        img.addEventListener('click', function () {
+            document.getElementById('modalSeatTitle').textContent = img.dataset.name;
+            document.getElementById('modalSeatCode').textContent = 'Mã định danh: ' + img.dataset.code;
+            document.getElementById('modalQrImage').src = img.dataset.img;
+            document.getElementById('modalOpenLink').href = img.dataset.url;
+            document.getElementById('modalDownloadLink').href = img.dataset.download;
+            previewModal.show();
+        });
+    });
+
+    var editModal = new bootstrap.Modal(document.getElementById('editSeatModal'));
+    var editForm = document.getElementById('editSeatForm');
+    document.querySelectorAll('.edit-seat-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            document.getElementById('editTableID').value = btn.dataset.id;
+            document.getElementById('editTableCode').value = btn.dataset.code;
+            document.getElementById('editAreaName').value = btn.dataset.area;
+            document.getElementById('editTableName').value = btn.dataset.name;
+            document.getElementById('editStatus').value = btn.dataset.status;
+            document.getElementById('editOrdering').value = btn.dataset.ordering;
+            editModal.show();
+        });
+    });
+
+    editForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var body = new URLSearchParams(new FormData(editForm));
+        var res = await fetch(editForm.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        if (res.ok) location.reload();
+        else showNotice(await res.text(), true);
+    });
+
+    document.getElementById('btnPrintQrSheet').addEventListener('click', function () {
+        window.print();
+    });
+})();
+</script>
+}

@@ -1,0 +1,20 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Article>
+@{ ViewBag.Title = "Ưu đãi & Phim"; }
+<h1 class="h3 mb-3">🎬 Ưu đãi &amp; Tin tức Điện ảnh</h1>
+<div class="row g-3">
+@foreach (var item in Model)
+{
+    <div class="col-md-6">
+        <article class="card h-100">
+            @if (!String.IsNullOrEmpty(item.ImagePath))
+            {
+                <img class="card-img-top" src="@Url.Content(item.ImagePath)" alt="@item.Title" style="max-height: 220px; object-fit: cover;" />
+            }
+            <div class="card-body">
+                <h2 class="h5">@Html.ActionLink(item.Title, "Details", new { slug = item.Slug }, new { @class = "text-decoration-none text-neon" })</h2>
+                <p class="mb-0">@item.Summary</p>
+            </div>
+        </article>
+    </div>
+}
+</div>

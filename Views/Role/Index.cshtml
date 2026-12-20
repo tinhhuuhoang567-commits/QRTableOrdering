@@ -1,0 +1,427 @@
+@model IEnumerable<QRTableOrdering.Models.Entities.Role>
+@using QRTableOrdering.Models.Entities
+@using System.Linq
+@{
+    ViewBag.Title = "Vai trò và phân quyền";
+
+    var allPermissions = (IEnumerable<Permission>)ViewBag.Permissions ?? Enumerable.Empty<Permission>();
+
+    // Từ điển tên nhóm chức năng
+    var groupTitles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Order", "Đơn hàng" },
+        { "Product", "Món ăn & Thực đơn" },
+        { "User", "Tài khoản" },
+        { "Table", "Bàn & QR" },
+        { "Payment", "Thanh toán & Hoàn tiền" },
+        { "Article", "Bài viết" },
+        { "Banner", "Banner" },
+        { "Report", "Báo cáo" },
+        { "Role", "Vai trò & Quyền" },
+        { "Settings", "Cấu hình" },
+        { "Audit", "Nhật ký hệ thống" }
+    };
+
+    // Từ điển giải thích tiếng Việt cho từng mã quyền
+    var permLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Article.Manage", "Quản lý bài viết" },
+        { "Audit.View", "Xem nhật ký hệ thống" },
+        { "Banner.Manage", "Quản lý banner" },
+        { "Order.Approve", "Duyệt & chế biến đơn" },
+        { "Order.Cancel", "Hủy đơn hàng" },
+        { "Order.Customer.View", "Xem SĐT khách hàng" },
+        { "Order.View", "Xem danh sách đơn" },
+        { "Payment.Refund", "Xử lý hoàn tiền" },
+        { "Product.Create", "Thêm món mới" },
+        { "Product.Update", "Cập nhật món ăn" },
+        { "Product.View", "Xem thực đơn / món ăn" },
+        { "Report.View", "Xem báo cáo thống kê" },
+        { "Role.Manage", "Quản lý vai trò & quyền" },
+        { "Settings.Manage", "Quản lý cấu hình" },
+        { "Table.Manage", "Quản lý bàn" },
+        { "User.Create", "Tạo tài khoản" },
+        { "User.Disable", "Khóa / Mở khóa tài khoản" },
+        { "User.Update", "Cập nhật tài khoản" },
+        { "User.View", "Xem danh sách tài khoản" }
+    };
+
+    var groupedPermissions = allPermissions
+        .OrderBy(p => p.PermissionCode)
+        .GroupBy(p => p.PermissionCode.Contains(".") ? p.PermissionCode.Split('.')[0] : "Other")
+        .ToList();
+}
+
+<style>
+    .role-item-card {
+        transition: all 0.2s ease;
+        border-left: 4px solid transparent;
+    }
+    .role-item-card.editing-active {
+        border-left-color: #198754;
+        background-color: rgba(25, 135, 84, 0.12);
+    }
+    .perm-badge {
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.35em 0.6em;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .perm-group-box {
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 0.5rem;
+        padding: 0.85rem;
+        height: 100%;
+        transition: border-color 0.2s ease;
+    }
+    .perm-group-box:hover {
+        border-color: rgba(25, 135, 84, 0.5);
+    }
+    .perm-option {
+        cursor: pointer;
+        padding: 0.35rem 0.5rem;
+        border-radius: 0.375rem;
+        transition: background-color 0.15s ease;
+        user-select: none;
+    }
+    .perm-option:hover {
+        background-color: rgba(255, 255, 255, 0.06);
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Vai trò và quyền</h1>
+        <p class="text-muted small mb-0">Quản lý nhóm quyền truy cập cho từng vị trí nhân sự trong hệ thống.</p>
+    </div>
+</div>
+
+<div id="roleAlertBox" class="alert d-none mb-3" role="alert"></div>
+
+<div class="row g-4">
+    <!-- CỘT TRÁI: DANH SÁCH VAI TRÒ -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center py-3">
+                <span class="fw-bold">Danh sách vai trò (@Model.Count())</span>
+                <button type="button" id="btnNewRoleTop" class="btn btn-sm btn-outline-success">
+                    + Tạo vai trò mới
+                </button>
+            </div>
+            <ul class="list-group list-group-flush">
+                @foreach (var role in Model)
+                {
+                    string joinedPerms = String.Join("|", role.Permissions);
+                    <li class="list-group-item role-item-card py-3" data-role-row="@role.RoleID">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <strong class="fs-6">@role.RoleName</strong>
+                                @if (String.Equals(role.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="badge bg-danger ms-1" style="font-size: 0.7rem;">OP Gốc · Toàn quyền</span>
+                                }
+                                else if (role.IsSystem)
+                                {
+                                    <span class="badge bg-secondary ms-1" style="font-size: 0.7rem;">Hệ thống</span>
+                                }
+                                <div class="text-muted small">@role.Permissions.Count quyền được cấp</div>
+                            </div>
+
+                            <div class="d-flex gap-1">
+                                @if (!role.IsSystem)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-success edit-role"
+                                            data-id="@role.RoleID"
+                                            data-name="@role.RoleName"
+                                            data-permissions="@joinedPerms">
+                                        Sửa quyền
+                                    </button>
+                                }
+                                else if (role.Permissions.Count > 0)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary copy-role"
+                                            title="Dùng bộ quyền này làm mẫu để tạo vai trò mới"
+                                            data-name="@role.RoleName"
+                                            data-permissions="@joinedPerms">
+                                        Sao chép mẫu
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        @if (role.Permissions.Count == 0)
+                        {
+                            <div class="small text-muted fst-italic">
+                                @(role.IsSystem ? "Toàn quyền hệ thống mặc định" : "Chưa có quyền nào được gán")
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                @foreach (var code in role.Permissions.OrderBy(x => x))
+                                {
+                                    string viName = permLabels.ContainsKey(code) ? permLabels[code] : code;
+                                    <span class="badge bg-dark text-light perm-badge" title="@code">@viName</span>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+
+    <!-- CỘT PHẢI: FORM TẠO / SỬA VAI TRÒ -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <form id="roleForm" method="post" action="@Url.Action("Save")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="RoleID" value="0" />
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h2 id="formModeTitle" class="h5 mb-0 text-success">Tạo vai trò mới</h2>
+                        <span id="selectedCounter" class="badge bg-secondary">Đã chọn: 0 / @allPermissions.Count()</span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="RoleName">Tên vai trò</label>
+                        <input id="RoleName"
+                               class="form-control"
+                               name="RoleName"
+                               placeholder="Nhập tên vai trò (VD: Thu ngân, Phục vụ, Quản lý ca...)"
+                               maxlength="80"
+                               required />
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pt-2 border-top border-secondary border-opacity-25">
+                        <h2 class="h6 mb-0 fw-bold">Danh sách Quyền</h2>
+
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <input type="search"
+                                   id="permSearch"
+                                   class="form-control form-control-sm"
+                                   style="width: 180px;"
+                                   placeholder="Tìm quyền..." />
+                            <button type="button" id="btnSelectAll" class="btn btn-sm btn-outline-success">Chọn tất cả</button>
+                            <button type="button" id="btnDeselectAll" class="btn btn-sm btn-outline-secondary">Bỏ chọn hết</button>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        @foreach (var grp in groupedPermissions)
+                        {
+                            string prefix = grp.Key;
+                            string groupName = groupTitles.ContainsKey(prefix) ? groupTitles[prefix] : prefix;
+
+                            <div class="col-md-6 perm-group-col">
+                                <div class="perm-group-box">
+                                    <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom border-secondary border-opacity-25">
+                                        <strong class="small text-success text-uppercase">@groupName</strong>
+                                        <button type="button"
+                                                class="btn btn-link btn-sm p-0 text-decoration-none text-muted toggle-group"
+                                                style="font-size: 0.75rem;">
+                                            Chọn nhóm
+                                        </button>
+                                    </div>
+
+                                    <div class="d-flex flex-column gap-1">
+                                        @foreach (Permission permission in grp)
+                                        {
+                                            string code = permission.PermissionCode;
+                                            string labelVi = permLabels.ContainsKey(code) ? permLabels[code] : code;
+                                            string description = !String.IsNullOrWhiteSpace(permission.Description) ? permission.Description : labelVi;
+
+                                            <label class="form-check perm-option mb-0"
+                                                   data-filter="@(code.ToLowerInvariant() + " " + description.ToLowerInvariant())">
+                                                <input type="checkbox"
+                                                       class="form-check-input permission"
+                                                       name="Permissions"
+                                                       value="@code" />
+                                                <span class="form-check-label d-block ms-1">
+                                                    <span class="d-block fw-semibold" style="font-size: 0.9rem;">@description</span>
+                                                    <code class="text-muted" style="font-size: 0.72rem;">@code</code>
+                                                </span>
+                                            </label>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 mt-4 pt-3 border-top border-secondary border-opacity-25">
+                        <button id="saveRole" type="submit" class="btn btn-success px-4">Tạo vai trò</button>
+                        <button id="cancelRoleEdit" class="btn btn-outline-secondary d-none" type="button">Hủy sửa</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script>
+(function () {
+    var form = document.getElementById('roleForm');
+    var saveButton = document.getElementById('saveRole');
+    var cancelButton = document.getElementById('cancelRoleEdit');
+    var formModeTitle = document.getElementById('formModeTitle');
+    var selectedCounter = document.getElementById('selectedCounter');
+    var permSearch = document.getElementById('permSearch');
+    var alertBox = document.getElementById('roleAlertBox');
+    var allCheckboxes = Array.from(form.querySelectorAll('.permission'));
+
+    function showAlert(message, isError) {
+        alertBox.textContent = message;
+        alertBox.className = 'alert mb-3 ' + (isError ? 'alert-danger' : 'alert-success');
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function updateSelectedCount() {
+        var count = allCheckboxes.filter(function (cb) { return cb.checked; }).length;
+        selectedCounter.textContent = 'Đã chọn: ' + count + ' / ' + allCheckboxes.length;
+        selectedCounter.className = count > 0 ? 'badge bg-success' : 'badge bg-secondary';
+    }
+
+    function clearHighlight() {
+        document.querySelectorAll('.role-item-card').forEach(function (li) {
+            li.classList.remove('editing-active');
+        });
+    }
+
+    function resetForm() {
+        form.reset();
+        form.elements.RoleID.value = '0';
+        saveButton.textContent = 'Tạo vai trò';
+        formModeTitle.textContent = 'Tạo vai trò mới';
+        cancelButton.classList.add('d-none');
+        alertBox.classList.add('d-none');
+        clearHighlight();
+        updateSelectedCount();
+    }
+
+    allCheckboxes.forEach(function (cb) {
+        cb.addEventListener('change', updateSelectedCount);
+    });
+
+    // Nút Sửa quyền (cho vai trò !IsSystem)
+    document.querySelectorAll('.edit-role').forEach(function (button) {
+        button.addEventListener('click', function () {
+            clearHighlight();
+            var row = button.closest('.role-item-card');
+            if (row) row.classList.add('editing-active');
+
+            form.elements.RoleID.value = button.dataset.id;
+            form.elements.RoleName.value = button.dataset.name;
+            var selected = button.dataset.permissions ? button.dataset.permissions.split('|') : [];
+            allCheckboxes.forEach(function (checkbox) {
+                checkbox.checked = selected.indexOf(checkbox.value) >= 0;
+            });
+
+            formModeTitle.textContent = 'Chỉnh sửa vai trò: ' + button.dataset.name;
+            saveButton.textContent = 'Lưu quyền';
+            cancelButton.classList.remove('d-none');
+            updateSelectedCount();
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    // Nút Sao chép mẫu (tạo vai trò mới dựa trên quyền có sẵn của Admin)
+    document.querySelectorAll('.copy-role').forEach(function (button) {
+        button.addEventListener('click', function () {
+            resetForm();
+            form.elements.RoleID.value = '0';
+            form.elements.RoleName.value = button.dataset.name + ' (Bản sao)';
+            var selected = button.dataset.permissions ? button.dataset.permissions.split('|') : [];
+            allCheckboxes.forEach(function (checkbox) {
+                checkbox.checked = selected.indexOf(checkbox.value) >= 0;
+            });
+
+            formModeTitle.textContent = 'Tạo vai trò mới (Sao chép từ ' + button.dataset.name + ')';
+            cancelButton.classList.remove('d-none');
+            updateSelectedCount();
+            form.elements.RoleName.focus();
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    // Chọn tất cả / Bỏ chọn tất cả
+    document.getElementById('btnSelectAll').addEventListener('click', function () {
+        allCheckboxes.forEach(function (cb) {
+            if (!cb.closest('.perm-option').classList.contains('d-none')) {
+                cb.checked = true;
+            }
+        });
+        updateSelectedCount();
+    });
+
+    document.getElementById('btnDeselectAll').addEventListener('click', function () {
+        allCheckboxes.forEach(function (cb) { cb.checked = false; });
+        updateSelectedCount();
+    });
+
+    // Chọn / Bỏ chọn theo nhóm
+    document.querySelectorAll('.toggle-group').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var box = btn.closest('.perm-group-box');
+            var groupCbs = Array.from(box.querySelectorAll('.permission'));
+            var allChecked = groupCbs.every(function (cb) { return cb.checked; });
+            groupCbs.forEach(function (cb) { cb.checked = !allChecked; });
+            btn.textContent = !allChecked ? 'Bỏ nhóm' : 'Chọn nhóm';
+            updateSelectedCount();
+        });
+    });
+
+    // Tìm kiếm quyền nhanh
+    permSearch.addEventListener('input', function () {
+        var q = permSearch.value.trim().toLowerCase();
+        document.querySelectorAll('.perm-group-col').forEach(function (col) {
+            var visible = 0;
+            col.querySelectorAll('.perm-option').forEach(function (opt) {
+                var matched = !q || opt.getAttribute('data-filter').indexOf(q) >= 0;
+                opt.classList.toggle('d-none', !matched);
+                if (matched) visible++;
+            });
+            col.classList.toggle('d-none', visible === 0);
+        });
+    });
+
+    cancelButton.addEventListener('click', resetForm);
+    document.getElementById('btnNewRoleTop').addEventListener('click', function () {
+        resetForm();
+        form.elements.RoleName.focus();
+    });
+
+    // Submit bằng Fetch giữ nguyên logic gốc
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        saveButton.disabled = true;
+        var originalText = saveButton.textContent;
+        saveButton.textContent = 'Đang lưu...';
+
+        try {
+            var response = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form)
+            });
+            if (response.ok) {
+                location.reload();
+            } else {
+                showAlert(await response.text(), true);
+                saveButton.disabled = false;
+                saveButton.textContent = originalText;
+            }
+        } catch (err) {
+            showAlert('Lỗi kết nối máy chủ: ' + err.message, true);
+            saveButton.disabled = false;
+            saveButton.textContent = originalText;
+        }
+    });
+
+    updateSelectedCount();
+})();
+</script>
+}

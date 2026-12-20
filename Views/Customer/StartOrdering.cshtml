@@ -1,0 +1,67 @@
+﻿@{
+    ViewBag.Title = "Thông tin khách hàng";
+    string siteName = QRTableOrdering.Config.AppSettings.ApplicationName;
+    string logoPath = QRTableOrdering.Config.AppSettings.StoreLogoPath;
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card login-card shadow-sm">
+            <div class="card-body p-4">
+                <div class="text-center mb-3">
+                    @if (!String.IsNullOrWhiteSpace(logoPath))
+                    {
+                        <div class="mb-2">
+                            <img src="@Url.Content(logoPath)" alt="@siteName" style="max-height: 56px; width: auto; object-fit: contain; border-radius: 8px;" />
+                        </div>
+                    }
+                    <span class="cinema-kicker mb-2">★ @siteName</span>
+                    <h1 class="h3 fw-bold mt-2 mb-2">Chào mừng quý khách 🍿</h1>
+                    <div class="p-2 px-3 rounded d-inline-block" style="background: rgba(89, 255, 58, 0.12); border: 1px solid rgba(89, 255, 58, 0.4);">
+                        <span class="small text-muted d-block">Vị trí phục vụ của bạn</span>
+                        <strong class="fs-5 text-neon">🎬 @ViewBag.TableName</strong>
+                    </div>
+                </div>
+
+                <p class="small text-muted text-center mb-4">
+                    Vui lòng nhập họ tên và số điện thoại để gọi Combo Bắp Nước &amp; Đồ Ăn Nhẹ giao tận ghế của bạn.
+                </p>
+
+                <form action="@Url.Action("StartOrdering", "Customer")" method="post">
+                    @Html.AntiForgeryToken()
+                    @Html.ValidationSummary(false, "", new { @class = "text-danger mb-3 small" })
+
+                    <div class="mb-3">
+                        <label for="customerName" class="form-label required">Họ tên quý khách</label>
+                        <input id="customerName"
+                               name="customerName"
+                               class="form-control"
+                               maxlength="120"
+                               placeholder="VD: Nguyễn Văn A"
+                               value="@Request.Form["customerName"]"
+                               autocomplete="name"
+                               required />
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="customerPhone" class="form-label required">Số điện thoại nhận thông báo đơn</label>
+                        <input id="customerPhone"
+                               name="customerPhone"
+                               type="tel"
+                               inputmode="tel"
+                               class="form-control"
+                               maxlength="20"
+                               placeholder="VD: 0901234567"
+                               value="@Request.Form["customerPhone"]"
+                               autocomplete="tel"
+                               required />
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 py-2">
+                        🍿 Xem Thực Đơn &amp; Đặt Món Ngay
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

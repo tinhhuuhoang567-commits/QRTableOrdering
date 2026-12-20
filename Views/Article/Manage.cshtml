@@ -1,0 +1,26 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Article>
+@{ ViewBag.Title = "Quản lý bài viết"; }
+<div class="d-flex justify-content-between"><h1 class="h3">Bài viết</h1>@Html.ActionLink("Tạo bài viết", "Create", null, new { @class = "btn btn-success" })</div>
+<div class="table-responsive mt-3"><table class="table bg-white"><thead><tr><th>Tiêu đề</th><th>Slug</th><th>Trạng thái</th><th>Ngày đăng</th><th></th></tr></thead><tbody>
+@foreach (var article in Model)
+{
+    <tr><td>@article.Title</td><td>@article.Slug</td><td>@article.Status</td><td>@article.PublishedAt</td><td class="text-nowrap">
+        @Html.ActionLink("Sửa", "Edit", new { id = article.ArticleID }, new { @class = "btn btn-sm btn-outline-success" })
+        <button type="button" class="btn btn-sm btn-outline-danger delete-article" data-id="@article.ArticleID">Xóa</button>
+    </td></tr>
+}
+</tbody></table></div>
+@Html.AntiForgeryToken()
+@section scripts {
+<script>
+document.querySelectorAll('.delete-article').forEach(function (button) {
+    button.addEventListener('click', async function () {
+        if (!confirm('Xóa bài viết này?')) return;
+        var form = new FormData(); form.append('id', button.dataset.id);
+        form.append('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]').value);
+        var response = await fetch('@Url.Action("Delete")', { method: 'POST', body: form });
+        if (response.ok) location.reload(); else alert(await response.text());
+    });
+});
+</script>
+}

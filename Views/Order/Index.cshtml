@@ -1,0 +1,338 @@
+﻿@model IEnumerable<QRTableOrdering.Models.Entities.Order>
+@using System
+@{
+    ViewBag.Title = "Quản lý đơn hàng";
+    string activeStatus = ViewBag.Status as string ?? "";
+    bool canViewCustomer = ViewBag.CanViewCustomer != null && (bool)ViewBag.CanViewCustomer;
+}
+<style>
+    @@keyframes bhdNewOrderFlash {
+        0% { background-color: rgba(255, 193, 7, 0.38); }
+        100% { background-color: transparent; }
+    }
+    tr.order-flash-new td {
+        animation: bhdNewOrderFlash 3.5s ease-out;
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="h3 mb-0">Đơn hàng Realtime</h1>
+            <span id="realtimeBadge" class="badge bg-success">🟢 Đang kết nối Realtime...</span>
+        </div>
+        <p class="small text-muted mb-0 mt-1">Theo dõi vị trí Rạp - Ghế của khách và tự động cập nhật đơn mới tức thì.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button id="enableSound" type="button" class="btn btn-outline-warning btn-sm">🔔 Âm báo: Đang bật</button>
+        <button id="testSound" type="button" class="btn btn-outline-secondary btn-sm">🔊 Thử âm</button>
+        <form method="get" class="m-0">
+            <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">Tất cả trạng thái</option>
+                @foreach (string s in new[] { "PendingPayment", "PendingApproval", "Approved", "Preparing", "Ready", "Completed", "Rejected", "Cancelled" })
+                {
+                    <option value="@s" @(activeStatus == s ? "selected" : "")>@s</option>
+                }
+            </select>
+        </form>
+    </div>
+</div>
+
+<div id="audioUnlockHint" class="alert alert-secondary py-2 px-3 small d-flex justify-content-between align-items-center gap-2">
+    <span>🔊 Nhấp chuột bất kỳ đâu trên trang (hoặc bấm <strong>Thử âm</strong>) để trình duyệt cho phép tự động phát chuông khi có đơn mới.</span>
+</div>
+
+<div id="notificationStatus" class="alert alert-warning d-none"></div>
+
+<div class="table-responsive">
+    <table class="table table-striped bg-white align-middle">
+        <thead>
+            <tr>
+                <th>Mã đơn</th>
+                <th>Thời gian</th>
+                <th>Vị trí (Rạp - Ghế)</th>
+                <th>Khách hàng</th>
+                <th>Số điện thoại</th>
+                <th>Tổng tiền</th>
+                <th>Thanh toán</th>
+                <th>Trạng thái</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody id="ordersBody">
+            @foreach (var order in Model)
+            {
+                <tr id="order-@order.OrderID" data-status="@order.OrderStatus" data-payment="@order.PaymentStatus">
+                    <td><code>@order.OrderCode</code></td>
+                    <td>@order.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td><strong class="text-neon">🎬 @order.TableName</strong></td>
+                    <td>@order.CustomerName</td>
+                    <td>@(canViewCustomer && !String.IsNullOrWhiteSpace(order.CustomerPhone) ? order.CustomerPhone : "—")</td>
+                    <td class="fw-bold">@order.TotalAmount.ToString("N0") ₫</td>
+                    <td class="col-payment">@order.PaymentStatus</td>
+                    <td class="col-status"><span class="badge bg-dark border border-secondary">@order.OrderStatus</span></td>
+                    <td>@Html.ActionLink("Chi tiết", "Details", new { id = order.OrderID }, new { @class = "btn btn-sm btn-outline-success" })</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@section scripts {
+@if (QRTableOrdering.Config.AppSettings.SignalREnabled) {
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/signalr.js/2.4.3/jquery.signalR.min.js"></script>
+<script src="/signalr/hubs"></script>
+}
+<script>
+(function () {
+    'use strict';
+    var activeStatus = @Html.Raw(System.Web.Helpers.Json.Encode(activeStatus));
+    var canViewCustomer = @(canViewCustomer ? "true" : "false");
+    var body = document.getElementById('ordersBody');
+    var notifBox = document.getElementById('notificationStatus');
+    var badge = document.getElementById('realtimeBadge');
+    var enableBtn = document.getElementById('enableSound');
+    var testBtn = document.getElementById('testSound');
+    var unlockHint = document.getElementById('audioUnlockHint');
+    var soundApi = window.BHDOrderSound;
+
+    // Map orderId -> { orderStatus, paymentStatus }
+    var seen = {};
+    Array.prototype.forEach.call(body.querySelectorAll('tr[id^="order-"]'), function (row) {
+        var id = row.id.substring(6);
+        seen[id] = {
+            orderStatus: row.getAttribute('data-status') || '',
+            paymentStatus: row.getAttribute('data-payment') || ''
+        };
+    });
+
+    function syncSoundUi() {
+        if (!soundApi) return;
+        var on = soundApi.isEnabled();
+        if (enableBtn) {
+            enableBtn.textContent = on ? '🔔 Âm báo: Đang bật' : '🔇 Âm báo: Đã tắt';
+            enableBtn.className = on ? 'btn btn-outline-warning btn-sm' : 'btn btn-outline-secondary btn-sm';
+        }
+        if (unlockHint) {
+            unlockHint.classList.toggle('d-none', !on || soundApi.isUnlocked());
+        }
+    }
+
+    if (soundApi) {
+        soundApi.onChange(syncSoundUi);
+        syncSoundUi();
+    }
+    if (enableBtn && soundApi) {
+        enableBtn.addEventListener('click', function () { soundApi.toggle(); });
+    }
+    if (testBtn && soundApi) {
+        testBtn.addEventListener('click', function () { soundApi.test(); });
+    }
+
+    function formatDate(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return iso;
+        var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+        return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function matchesFilter(o) {
+        return !activeStatus || o.orderStatus === activeStatus;
+    }
+
+    function buildRow(o) {
+        var row = document.createElement('tr');
+        row.id = 'order-' + o.orderId;
+        row.setAttribute('data-status', o.orderStatus || '');
+        row.setAttribute('data-payment', o.paymentStatus || '');
+        row.className = 'order-flash-new';
+
+        var tdCode = document.createElement('td');
+        var code = document.createElement('code');
+        code.textContent = o.orderCode || '';
+        tdCode.appendChild(code);
+        row.appendChild(tdCode);
+
+        var tdTime = document.createElement('td');
+        tdTime.textContent = formatDate(o.createdAt);
+        row.appendChild(tdTime);
+
+        var tdTable = document.createElement('td');
+        var strong = document.createElement('strong');
+        strong.className = 'text-neon';
+        strong.textContent = '🎬 ' + (o.tableName || '');
+        tdTable.appendChild(strong);
+        row.appendChild(tdTable);
+
+        var tdCustomer = document.createElement('td');
+        tdCustomer.textContent = o.customerName || '';
+        row.appendChild(tdCustomer);
+
+        var tdPhone = document.createElement('td');
+        tdPhone.textContent = (canViewCustomer && o.customerPhone) ? o.customerPhone : '—';
+        row.appendChild(tdPhone);
+
+        var tdTotal = document.createElement('td');
+        tdTotal.className = 'fw-bold';
+        tdTotal.textContent = Number(o.totalAmount || 0).toLocaleString('vi-VN') + ' ₫';
+        row.appendChild(tdTotal);
+
+        var tdPay = document.createElement('td');
+        tdPay.className = 'col-payment';
+        tdPay.textContent = o.paymentStatus || '';
+        row.appendChild(tdPay);
+
+        var tdStatus = document.createElement('td');
+        tdStatus.className = 'col-status';
+        var stBadge = document.createElement('span');
+        stBadge.className = 'badge bg-dark border border-secondary';
+        stBadge.textContent = o.orderStatus || '';
+        tdStatus.appendChild(stBadge);
+        row.appendChild(tdStatus);
+
+        var tdAction = document.createElement('td');
+        var link = document.createElement('a');
+        link.className = 'btn btn-sm btn-outline-success';
+        link.href = '/Order/Details/' + o.orderId;
+        link.textContent = 'Chi tiết';
+        tdAction.appendChild(link);
+        row.appendChild(tdAction);
+
+        return row;
+    }
+
+    function updateExistingRow(o, flash) {
+        var row = document.getElementById('order-' + o.orderId);
+        if (!row) {
+            if (matchesFilter(o)) {
+                body.insertBefore(buildRow(o), body.firstChild);
+            }
+            return;
+        }
+        if (!matchesFilter(o)) {
+            row.remove();
+            return;
+        }
+        row.setAttribute('data-status', o.orderStatus || '');
+        row.setAttribute('data-payment', o.paymentStatus || '');
+        var payCell = row.querySelector('.col-payment');
+        if (payCell) payCell.textContent = o.paymentStatus || '';
+        var stSpan = row.querySelector('.col-status .badge');
+        if (stSpan) stSpan.textContent = o.orderStatus || '';
+        if (flash) {
+            row.classList.remove('order-flash-new');
+            void row.offsetWidth;
+            row.classList.add('order-flash-new');
+        }
+    }
+
+    function showBanner(o, prefix) {
+        if (!notifBox || !o) return;
+        notifBox.className = 'alert alert-warning';
+        notifBox.textContent = (prefix || '🔔 Đơn mới') + ' ' + (o.orderCode || '') +
+            ' · 🎬 ' + (o.tableName || '') +
+            ' · ' + (o.customerName || '') +
+            ' · ' + Number(o.totalAmount || 0).toLocaleString('vi-VN') + ' ₫';
+    }
+
+    function handleIncomingOrder(o, silent) {
+        if (!o || !o.orderId) return;
+        var key = String(o.orderId);
+        var prev = seen[key];
+
+        if (!prev) {
+            seen[key] = { orderStatus: o.orderStatus || '', paymentStatus: o.paymentStatus || '' };
+            if (matchesFilter(o)) {
+                body.insertBefore(buildRow(o), body.firstChild);
+            }
+            if (!silent) {
+                showBanner(o, '🔔 Đơn hàng mới');
+                if (soundApi) soundApi.play();
+            }
+            return;
+        }
+
+        var changed = (prev.orderStatus !== (o.orderStatus || '')) || (prev.paymentStatus !== (o.paymentStatus || ''));
+        if (changed) {
+            var justPaid = (prev.orderStatus === 'PendingPayment' && o.orderStatus === 'PendingApproval');
+            seen[key] = { orderStatus: o.orderStatus || '', paymentStatus: o.paymentStatus || '' };
+            updateExistingRow(o, justPaid);
+            if (!silent && justPaid) {
+                showBanner(o, '💳 Đơn đã thanh toán');
+                if (soundApi) soundApi.play();
+            }
+        }
+    }
+
+    // 1. Kết nối SignalR (nếu tải được) để nhận push tức thì
+    var signalrConnected = false;
+    function setRealtimeStatus(text, ok) {
+        if (!badge) return;
+        badge.textContent = text;
+        badge.className = ok ? 'badge bg-success' : 'badge bg-warning text-dark';
+    }
+
+    if (window.jQuery && window.jQuery.connection && window.jQuery.connection.orderHub) {
+        var conn = window.jQuery.connection;
+        var hub = conn.orderHub;
+        hub.client.newOrder = function (o) { handleIncomingOrder(o, false); };
+        hub.client.orderUpdated = function (o) { handleIncomingOrder(o, false); };
+
+        conn.hub.reconnected(function () {
+            signalrConnected = true;
+            setRealtimeStatus('🟢 Realtime (SignalR)', true);
+            pollOrders();
+        });
+        conn.hub.disconnected(function () {
+            signalrConnected = false;
+            setRealtimeStatus('🟢 Realtime (Tự đồng bộ)', true);
+            setTimeout(function () { conn.hub.start().done(function () {
+                signalrConnected = true;
+                setRealtimeStatus('🟢 Realtime (SignalR)', true);
+            }); }, 5000);
+        });
+
+        conn.hub.start().done(function () {
+            signalrConnected = true;
+            setRealtimeStatus('🟢 Realtime (SignalR)', true);
+        }).fail(function () {
+            setRealtimeStatus('🟢 Realtime (Tự đồng bộ)', true);
+        });
+    } else {
+        setRealtimeStatus('🟢 Realtime (Tự đồng bộ)', true);
+    }
+
+    // 2. Đồng bộ JSON định kỳ mỗi 2 giây (bảo đảm realtime xuyên suốt 2 tiến trình 8080/8081 và khi rớt SignalR)
+    var polling = false;
+    function pollOrders() {
+        if (polling) return;
+        polling = true;
+        var url = '/Order/RecentJson?take=100' + (activeStatus ? '&status=' + encodeURIComponent(activeStatus) : '');
+        fetch(url, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function (res) {
+            var ct = res.headers.get('content-type') || '';
+            if (!res.ok || ct.indexOf('application/json') === -1) return null;
+            return res.json();
+        }).then(function (rows) {
+            if (!Array.isArray(rows)) return;
+            // Duyệt ngược từ cũ -> mới để khi insertBefore(firstChild), đơn mới nhất luôn nằm trên cùng
+            for (var i = rows.length - 1; i >= 0; i--) {
+                handleIncomingOrder(rows[i], false);
+            }
+        }).catch(function () {
+            if (!signalrConnected) setRealtimeStatus('🟡 Mất kết nối, đang thử lại...', false);
+        }).finally(function () {
+            polling = false;
+        });
+    }
+
+    setInterval(pollOrders, 2000);
+})();
+</script>
+}

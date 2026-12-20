@@ -1,0 +1,60 @@
+@model IEnumerable<QRTableOrdering.Models.Entities.User>
+@{ ViewBag.Title = "Quản lý tài khoản"; }
+<div class="d-flex justify-content-between"><h1 class="h3">Tài khoản quản trị</h1>@Html.ActionLink("Tạo tài khoản", "Create", null, new { @class = "btn btn-success" })</div>
+<div class="table-responsive mt-3"><table class="table bg-white"><thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Email</th><th>Điện thoại</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+@foreach (var user in Model)
+{
+    bool isSuperAdminUser = String.Equals(user.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase);
+    <tr>
+        <td>@user.UserName</td>
+        <td>@user.DisplayName</td>
+        <td>@user.Email</td>
+        <td>@user.Phone</td>
+        <td>
+            @user.RoleName
+            @if (isSuperAdminUser)
+            {
+                <span class="badge bg-danger ms-1">OP Gốc · Toàn quyền</span>
+            }
+        </td>
+        <td>@(isSuperAdminUser || user.IsActive ? "Hoạt động" : "Đã khóa")</td>
+        <td class="text-nowrap">
+            @Html.ActionLink("Sửa", "Edit", new { id = user.UserID }, new { @class = "btn btn-sm btn-outline-success" })
+            @if (!isSuperAdminUser)
+            {
+                if (user.IsActive && (int?)ViewBag.CurrentUserId != user.UserID)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-danger disable-user" data-id="@user.UserID">Vô hiệu hóa</button>
+                }
+                else if (!user.IsActive)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary enable-user" data-id="@user.UserID">Mở khóa</button>
+                }
+            }
+        </td>
+    </tr>
+}
+</tbody></table></div>
+@Html.AntiForgeryToken()
+@section scripts {
+<script>
+document.querySelectorAll('.disable-user').forEach(function (button) {
+    button.addEventListener('click', async function () {
+        if (!confirm('Vô hiệu hóa tài khoản này?')) return;
+        var form = new FormData(); form.append('id', button.dataset.id);
+        form.append('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]').value);
+        var response = await fetch('@Url.Action("Disable")', { method: 'POST', body: form });
+        if (response.ok) location.reload(); else alert(await response.text());
+    });
+});
+document.querySelectorAll('.enable-user').forEach(function (button) {
+    button.addEventListener('click', async function () {
+        if (!confirm('Mở khóa tài khoản này?')) return;
+        var form = new FormData(); form.append('id', button.dataset.id);
+        form.append('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]').value);
+        var response = await fetch('@Url.Action("Enable")', { method: 'POST', body: form });
+        if (response.ok) location.reload(); else alert(await response.text());
+    });
+});
+</script>
+}

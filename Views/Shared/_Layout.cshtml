@@ -1,0 +1,504 @@
+﻿@{
+    Layout = null;
+    string siteName = QRTableOrdering.Config.AppSettings.ApplicationName;
+    string brandSubtitle = QRTableOrdering.Config.AppSettings.BrandSubtitle;
+    string logoPath = QRTableOrdering.Config.AppSettings.StoreLogoPath;
+    string pageTitle = ViewBag.Title as string;
+    string currentController = (ViewContext.RouteData.Values["controller"] as string ?? "").ToLowerInvariant();
+    string currentAction = (ViewContext.RouteData.Values["action"] as string ?? "").ToLowerInvariant();
+
+    bool isAuth = User != null && User.Identity != null && User.Identity.IsAuthenticated;
+    bool canViewOrders = isAuth && QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Order.View");
+    bool isOrderIndexPage = currentController == "order" && currentAction == "index";
+    bool isCustomerMode = !isAuth && (QRTableOrdering.Security.SecurityZoneFilterAttribute.IsCustomerQrDomainOrPort(Context) || Session["CustomerQrLocked"] != null || Session["TableSessionID"] != null);
+
+    Func<string, string, string> menuLink = (act, ctrl) =>
+    {
+        if (isAuth)
+        {
+            return "/s-" + QRTableOrdering.Security.SecurityZoneFilterAttribute.NewToken() + "/" + ctrl + "/" + act;
+        }
+        return Url.Action(act, ctrl);
+    };
+}
+<!DOCTYPE html>
+<html lang="vi" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@(String.IsNullOrWhiteSpace(pageTitle) || String.Equals(pageTitle, siteName, StringComparison.OrdinalIgnoreCase) ? siteName : pageTitle + " · " + siteName)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="@Url.Content("~/Content/site.css")?v=20261114-sec" rel="stylesheet" />
+</head>
+<body class="cinema-body d-flex flex-column min-vh-100">
+    <div class="cinema-filmstrip" aria-hidden="true"></div>
+
+    <nav class="navbar navbar-expand-xl navbar-dark cinema-navbar sticky-top">
+        <div class="container-fluid px-3 px-xl-4">
+            <a class="navbar-brand d-flex align-items-center gap-2 me-3 flex-shrink-0 dynamic-sec-link" href="@menuLink("Index", "Home")">
+                @if (!String.IsNullOrWhiteSpace(logoPath))
+                {
+                    <img src="@Url.Content(logoPath)" alt="@siteName" style="height: 42px; width: auto; max-width: 140px; object-fit: contain; border-radius: 8px;" />
+                }
+                else
+                {
+                    <span class="cinema-star-badge" aria-hidden="true">★</span>
+                }
+                <span class="d-flex flex-column lh-1">
+                    <span class="brand-title">@siteName</span>
+                    <span class="brand-subtitle">@brandSubtitle</span>
+                </span>
+            </a>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-label="Menu">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="mainNav">
+                <div class="navbar-nav me-auto align-items-xl-center flex-wrap gap-1 py-2 py-xl-0">
+                    <a class="nav-link dynamic-sec-link @(currentController == "home" ? "active" : "")" href="@menuLink("Index", "Home")">Trang chủ</a>
+                    <a class="nav-link dynamic-sec-link @(currentController == "article" && currentAction == "index" ? "active" : "")" href="@menuLink("Index", "Article")">Ưu đãi &amp; Phim</a>
+
+                    @if (Session["CustomerName"] != null)
+                    {
+                        <a class="nav-link nav-link-highlight @(currentController == "product" && currentAction == "index" ? "active" : "")" href="@Url.Action("Index", "Product")">
+                            🍿 Thực đơn (@(Session["TableName"] ?? "Tại rạp"))
+                        </a>
+                        <a class="nav-link @(currentController == "order" && currentAction == "checkout" ? "active" : "")" href="@Url.Action("Checkout", "Order")">
+                            🛒 Giỏ hàng
+                        </a>
+                    }
+
+                    @if (isAuth)
+                    {
+                        <span class="nav-divider d-none d-xl-inline-block"></span>
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Order.View"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "order" ? "active" : "")" href="@menuLink("Index", "Order")">Đơn hàng</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Product.View"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "product" && currentAction == "manage" ? "active" : "")" href="@menuLink("Manage", "Product")">Món ăn</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Table.Manage"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "table" ? "active" : "")" href="@menuLink("Index", "Table")">Bàn / Ghế VIP</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Report.View"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "report" ? "active" : "")" href="@menuLink("Index", "Report")">Báo cáo</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "User.View"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "user" ? "active" : "")" href="@menuLink("Index", "User")">Tài khoản</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.IsSuperAdmin(User.Identity.Name))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "role" ? "active" : "")" href="@menuLink("Index", "Role")">Vai trò</a>
+                            <a class="nav-link dynamic-sec-link @(currentController == "settings" ? "active" : "")" href="@menuLink("Index", "Settings")">Cấu hình</a>
+                            <a class="nav-link dynamic-sec-link @(currentController == "audit" ? "active" : "")" href="@menuLink("Index", "Audit")">Nhật ký</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Banner.Manage"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "banner" ? "active" : "")" href="@menuLink("Index", "Banner")">Banner</a>
+                        }
+
+                        if (QRTableOrdering.Security.PermissionChecker.HasPermission(User.Identity.Name, "Article.Manage"))
+                        {
+                            <a class="nav-link dynamic-sec-link @(currentController == "article" && currentAction == "manage" ? "active" : "")" href="@menuLink("Manage", "Article")">QL Bài viết</a>
+                        }
+                    }
+                </div>
+
+                <div class="d-flex align-items-center gap-2 mt-2 mt-xl-0 flex-shrink-0">
+                    @if (isAuth)
+                    {
+                        if (canViewOrders)
+                        {
+                            <button id="globalSoundToggle" type="button" class="btn btn-outline-warning btn-sm text-nowrap" title="Bật/Tắt âm báo đơn hàng mới">
+                                🔔 Âm báo
+                            </button>
+                        }
+                        <span class="cinema-user-pill" title="Bảo mật đường dẫn động đang bật">
+                            <span class="cinema-dot"></span>
+                            <span>@(Session["DisplayName"] ?? User.Identity.Name)</span>
+                        </span>
+
+                        <form action="@Url.Action("Logout", "Auth")" method="post" class="d-inline m-0">
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-neon-outline btn-sm text-nowrap" type="submit">
+                                Đăng xuất
+                            </button>
+                        </form>
+                    }
+                    else if (Session["TableName"] != null)
+                    {
+                        <!-- Giao diện Khách quét QR: Tuyệt đối KHÔNG có nút Đăng nhập, chỉ hiện vị trí Rạp - Ghế -->
+                        <span class="cinema-user-pill">
+                            <span class="cinema-dot"></span>
+                            <span>🎬 @Session["TableName"]</span>
+                        </span>
+                    }
+                    else if (!isCustomerMode)
+                    {
+                        <!-- Trên cả trang khách vãng lai cũng ẩn nút Đăng nhập công khai để chống dò mật khẩu -->
+                        <span class="badge bg-dark border border-secondary text-muted small">🍿 F&amp;B QR Ordering</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container py-4 flex-grow-1">
+        @if (TempData["Message"] != null)
+        {
+            <div class="alert alert-info shadow-sm">@TempData["Message"]</div>
+        }
+
+        @RenderBody()
+    </main>
+
+    <footer class="cinema-footer mt-auto py-4">
+        <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                @if (!String.IsNullOrWhiteSpace(logoPath))
+                {
+                    <img src="@Url.Content(logoPath)" alt="@siteName" style="height: 28px; width: auto; object-fit: contain; border-radius: 4px;" />
+                }
+                else
+                {
+                    <span class="cinema-star-sm">★</span>
+                }
+                <strong class="text-light">@siteName</strong>
+            </div>
+            <small class="text-muted">© @DateTime.Now.Year @siteName · Dịch vụ đặt Bắp Nước &amp; Combo tại từng Rạp - Ghế bằng mã QR</small>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    @if (canViewOrders)
+    {
+        <audio id="globalOrderAudio" preload="auto" src="@Url.Content(QRTableOrdering.Config.AppSettings.NotificationAudioPath)"></audio>
+        <div id="globalOrderToastWrap" class="position-fixed bottom-0 end-0 p-3" style="z-index: 1090; max-width: 380px;"></div>
+        <script>
+        (function () {
+            'use strict';
+            var STORAGE_KEY = 'bhd_order_sound_enabled';
+            var audioEl = document.getElementById('globalOrderAudio');
+            var toggleBtn = document.getElementById('globalSoundToggle');
+            var toastWrap = document.getElementById('globalOrderToastWrap');
+            var audioCtx = null;
+            var unlocked = false;
+
+            function readEnabled() {
+                try {
+                    var v = localStorage.getItem(STORAGE_KEY);
+                    return v === null ? true : v === '1';
+                } catch (e) {
+                    return true;
+                }
+            }
+
+            function writeEnabled(val) {
+                try { localStorage.setItem(STORAGE_KEY, val ? '1' : '0'); } catch (e) {}
+            }
+
+            var enabled = readEnabled();
+            var listeners = [];
+
+            function notifyListeners() {
+                if (toggleBtn) {
+                    toggleBtn.textContent = enabled ? '🔔 Âm báo: Bật' : '🔇 Âm báo: Tắt';
+                    toggleBtn.className = enabled
+                        ? 'btn btn-outline-warning btn-sm text-nowrap'
+                        : 'btn btn-outline-secondary btn-sm text-nowrap';
+                }
+                for (var i = 0; i < listeners.length; i++) {
+                    try { listeners[i](enabled, unlocked); } catch (e) {}
+                }
+            }
+
+            function playChimeFallback() {
+                try {
+                    var Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return;
+                    if (!audioCtx) audioCtx = new Ctx();
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    var now = audioCtx.currentTime;
+                    var freqs = [880, 1174.66, 1318.51];
+                    for (var i = 0; i < freqs.length; i++) {
+                        var osc = audioCtx.createOscillator();
+                        var gain = audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freqs[i], now + i * 0.11);
+                        gain.gain.setValueAtTime(0.001, now + i * 0.11);
+                        gain.gain.exponentialRampToValueAtTime(0.22, now + i * 0.11 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.25);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + i * 0.11);
+                        osc.stop(now + i * 0.11 + 0.28);
+                    }
+                } catch (e) {}
+            }
+
+            function unlockAudio() {
+                if (unlocked) return;
+                unlocked = true;
+                try {
+                    var Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (Ctx) {
+                        if (!audioCtx) audioCtx = new Ctx();
+                        if (audioCtx.state === 'suspended') audioCtx.resume();
+                    }
+                } catch (e) {}
+                if (audioEl) {
+                    var prevMuted = audioEl.muted;
+                    audioEl.muted = true;
+                    var p = audioEl.play();
+                    if (p && p.then) {
+                        p.then(function () {
+                            audioEl.pause();
+                            audioEl.currentTime = 0;
+                            audioEl.muted = prevMuted;
+                        }).catch(function () {
+                            audioEl.muted = prevMuted;
+                        });
+                    } else {
+                        audioEl.muted = prevMuted;
+                    }
+                }
+                notifyListeners();
+            }
+
+            function playSound(force) {
+                if (!force && !enabled) return;
+                if (audioEl) {
+                    try {
+                        audioEl.muted = false;
+                        audioEl.currentTime = 0;
+                        var p = audioEl.play();
+                        if (p && p.catch) {
+                            p.catch(function () { playChimeFallback(); });
+                        }
+                        return;
+                    } catch (e) {}
+                }
+                playChimeFallback();
+            }
+
+            ['click', 'keydown', 'touchstart'].forEach(function (evt) {
+                document.addEventListener(evt, unlockAudio, { once: true, passive: true });
+            });
+
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', function () {
+                    unlockAudio();
+                    enabled = !enabled;
+                    writeEnabled(enabled);
+                    notifyListeners();
+                    if (enabled) playSound(true);
+                });
+            }
+
+            function showToast(o, label) {
+                if (!toastWrap || !o) return;
+                var card = document.createElement('div');
+                card.className = 'alert alert-warning shadow-lg border border-warning d-flex align-items-start justify-content-between gap-2 mb-2';
+                card.style.cursor = 'pointer';
+                var content = document.createElement('div');
+                var title = document.createElement('div');
+                title.className = 'fw-bold';
+                title.textContent = (label || '🔔 Đơn hàng mới!') + ' ' + (o.orderCode || '');
+                var meta = document.createElement('div');
+                meta.className = 'small';
+                meta.textContent = '🎬 ' + (o.tableName || '') + ' · ' + (o.customerName || '') + ' · ' + Number(o.totalAmount || 0).toLocaleString('vi-VN') + ' ₫';
+                content.appendChild(title);
+                content.appendChild(meta);
+                var closeBtn = document.createElement('button');
+                closeBtn.type = 'button';
+                closeBtn.className = 'btn-close';
+                closeBtn.setAttribute('aria-label', 'Đóng');
+                closeBtn.addEventListener('click', function (ev) {
+                    ev.stopPropagation();
+                    card.remove();
+                });
+                card.addEventListener('click', function () {
+                    window.location.href = '/Order/Details/' + o.orderId;
+                });
+                card.appendChild(content);
+                card.appendChild(closeBtn);
+                toastWrap.appendChild(card);
+                setTimeout(function () { if (card.parentNode) card.remove(); }, 10000);
+            }
+
+            window.BHDOrderSound = {
+                isEnabled: function () { return enabled; },
+                isUnlocked: function () { return unlocked; },
+                setEnabled: function (val) {
+                    unlockAudio();
+                    enabled = !!val;
+                    writeEnabled(enabled);
+                    notifyListeners();
+                },
+                toggle: function () {
+                    unlockAudio();
+                    enabled = !enabled;
+                    writeEnabled(enabled);
+                    notifyListeners();
+                    if (enabled) playSound(true);
+                    return enabled;
+                },
+                play: function () { playSound(false); },
+                test: function () { unlockAudio(); playSound(true); },
+                showToast: showToast,
+                onChange: function (fn) { if (typeof fn === 'function') listeners.push(fn); }
+            };
+
+            notifyListeners();
+
+            @if (!isOrderIndexPage)
+            {
+                <text>
+                // Theo dõi đơn hàng mới toàn trang Admin (khi không ở trang /Order/Index)
+                var bgSeen = {};
+                var bgInitialized = false;
+                var bgPolling = false;
+                function pollGlobalOrders() {
+                    if (bgPolling) return;
+                    bgPolling = true;
+                    fetch('/Order/RecentJson?take=25', {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    }).then(function (res) {
+                        var ct = res.headers.get('content-type') || '';
+                        if (!res.ok || ct.indexOf('application/json') === -1) return null;
+                        return res.json();
+                    }).then(function (rows) {
+                        if (!Array.isArray(rows)) return;
+                        if (!bgInitialized) {
+                            rows.forEach(function (o) { bgSeen[o.orderId] = o.orderStatus; });
+                            bgInitialized = true;
+                            return;
+                        }
+                        rows.forEach(function (o) {
+                            var prev = bgSeen[o.orderId];
+                            if (typeof prev === 'undefined') {
+                                bgSeen[o.orderId] = o.orderStatus;
+                                playSound(false);
+                                showToast(o, '🔔 Đơn mới!');
+                            } else if (prev === 'PendingPayment' && o.orderStatus === 'PendingApproval') {
+                                bgSeen[o.orderId] = o.orderStatus;
+                                playSound(false);
+                                showToast(o, '💳 Đơn đã thanh toán!');
+                            } else {
+                                bgSeen[o.orderId] = o.orderStatus;
+                            }
+                        });
+                    }).catch(function () {}).finally(function () {
+                        bgPolling = false;
+                    });
+                }
+                pollGlobalOrders();
+                setInterval(pollGlobalOrders, 3000);
+                </text>
+            }
+        })();
+        </script>
+    }
+    @if (isAuth)
+    {
+        <script>
+        (function () {
+            'use strict';
+            var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+            function genRandomToken(len) {
+                var arr = new Uint8Array(len || 20);
+                if (window.crypto && window.crypto.getRandomValues) {
+                    window.crypto.getRandomValues(arr);
+                } else {
+                    for (var i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+                }
+                var out = '';
+                for (var j = 0; j < arr.length; j++) out += chars.charAt(arr[j] % chars.length);
+                return out;
+            }
+
+            // 1. Tự động làm mới mã Token trên thanh địa chỉ trình duyệt ngay khi tải trang / reload
+            if (window.history && window.history.replaceState) {
+                var path = window.location.pathname;
+                var newTok = genRandomToken(20);
+                if (/^\/s-[a-zA-Z0-9]+\//.test(path)) {
+                    var updatedPath = path.replace(/^\/s-[a-zA-Z0-9]+\//, '/s-' + newTok + '/');
+                    window.history.replaceState(null, document.title, updatedPath + window.location.search + window.location.hash);
+                } else if (path !== '/' && path.indexOf('/q/') !== 0) {
+                    window.history.replaceState(null, document.title, '/s-' + newTok + path + window.location.search + window.location.hash);
+                }
+            }
+
+            // 2. Mỗi khi bấm vào bất kỳ danh mục hoặc liên kết nội bộ nào, sinh ngay một Token ngẫu nhiên mới
+            document.addEventListener('click', function (e) {
+                var link = e.target.closest ? e.target.closest('a') : null;
+                if (!link) return;
+                var href = link.getAttribute('href');
+                if (!href || href.charAt(0) === '#' || link.target === '_blank' || link.hasAttribute('download')) return;
+                if (href.indexOf('/Table/QrCode') >= 0 || href.indexOf('/Report/Export') >= 0 || href.indexOf('/q/') >= 0) return;
+
+                var fresh = genRandomToken(20);
+                if (/^\/s-[a-zA-Z0-9]+\//.test(href)) {
+                    link.setAttribute('href', href.replace(/^\/s-[a-zA-Z0-9]+\//, '/s-' + fresh + '/'));
+                } else if (href.charAt(0) === '/' && href.indexOf('//') !== 0) {
+                    link.setAttribute('href', '/s-' + fresh + href);
+                }
+            }, true);
+        })();
+        </script>
+    }
+    @RenderSection("scripts", required: false)
+        <script>
+    (function () {
+        function goAdminLogin() {
+            window.location.href = '/Auth/Login?admin=1';
+        }
+
+        // Cách 1 & 2: Nhấn Ctrl + Shift + L hoặc Alt + L trên bàn phím
+        document.addEventListener('keydown', function (e) {
+            var isKeyL = (e.key === 'L' || e.key === 'l' || e.keyCode === 76);
+            if ((e.ctrlKey && e.shiftKey && isKeyL) || (e.altKey && isKeyL)) {
+                e.preventDefault();
+                goAdminLogin();
+            }
+        });
+
+        // Cách 3: Nhấp chuột hoặc chạm 3 lần liên tiếp vào tên rạp ở Footer dưới cùng
+        var footerBrand = document.querySelector('.cinema-footer');
+        if (footerBrand) {
+            var clickCount = 0;
+            var clickTimer = null;
+            footerBrand.addEventListener('click', function () {
+                clickCount++;
+                clearTimeout(clickTimer);
+                if (clickCount >= 3) {
+                    clickCount = 0;
+                    goAdminLogin();
+                } else {
+                    clickTimer = setTimeout(function () { clickCount = 0; }, 600);
+                }
+            });
+        }
+    })();
+    </script>
+</body>
+</html>

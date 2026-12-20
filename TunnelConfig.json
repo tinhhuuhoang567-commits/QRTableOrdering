@@ -1,0 +1,8 @@
+﻿{
+    "Provider":  "Cloudflare",
+    "AdminPort":  8080,
+    "QrPort":  8081,
+    "CustomAdminDomain":  "https://admin.bhdstar-order.vn",
+    "CustomQrDomain":  "https://qr.bhdstar-order.vn",
+    "NgrokExePath":  "ngrok.exe"
+}

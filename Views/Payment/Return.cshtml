@@ -1,0 +1,8 @@
+@model QRTableOrdering.Models.Entities.Order
+@{ ViewBag.Title="Kết quả thanh toán"; }
+<div class="card"><div class="card-body"><h1 class="h4">Đơn @Model.OrderCode</h1><p>Trạng thái thanh toán: <strong>@Model.PaymentStatus</strong></p><p>MoMo sẽ gửi xác nhận trực tiếp đến hệ thống. Nếu trạng thái đang chờ, hãy tải lại sau ít giây.</p>@Html.ActionLink("Xem trạng thái đơn","MyOrder","Order",new{id=Model.OrderID},new{@class="btn btn-success"})</div></div>
+@section scripts {
+<script>
+try { localStorage.removeItem('qr-cart-@Model.TableSessionID'); } catch (e) {}
+</script>
+}

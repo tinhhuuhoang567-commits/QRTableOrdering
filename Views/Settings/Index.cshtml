@@ -1,0 +1,161 @@
+﻿@model QRTableOrdering.Models.SystemSettingsViewModel
+@{
+    ViewBag.Title = "Cấu hình hệ thống & Bảo mật tên miền";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 mb-1">Cấu hình hệ thống, Logo &amp; Bảo mật Tên miền</h1>
+        <p class="text-muted small mb-0">Tùy chỉnh nhận diện thương hiệu, tách biệt tên miền quét QR của khách và bảo mật đường dẫn động.</p>
+    </div>
+</div>
+
+<div class="alert alert-success d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <strong>🛡️ Lớp Bảo mật Đường dẫn Động (Dynamic URL Token) &amp; Cách ly QR: ĐANG BẬT</strong>
+        <div class="small">Mọi thao tác chuyển mục của Admin đều tự động sinh mã Token ngẫu nhiên mới sau dấu <code>/</code>. Giao diện khách quét QR đã ẩn hoàn toàn phần Đăng nhập.</div>
+    </div>
+</div>
+
+@using (Html.BeginForm("Index", "Settings", FormMethod.Post, new { enctype = "multipart/form-data" }))
+{
+    @Html.AntiForgeryToken()
+    @Html.ValidationSummary(false, "", new { @class = "text-danger mb-3" })
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 text-neon mb-3">1. Nhận diện Thương hiệu &amp; Logo Rạp</h2>
+
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.StoreName, "Tên cụm rạp / cửa hàng hiển thị", new { @class = "form-label fw-semibold" })
+                        @Html.TextBoxFor(m => m.StoreName, new { @class = "form-control", required = "required", maxlength = "100" })
+                    </div>
+
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.BrandSubtitle, "Khẩu hiệu / Dòng phụ đề dưới tên rạp", new { @class = "form-label fw-semibold" })
+                        @Html.TextBoxFor(m => m.BrandSubtitle, new { @class = "form-control", maxlength = "100" })
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="logoFile">Logo Rạp (Chọn file ảnh từ máy tính - PNG, JPG, WEBP, SVG)</label>
+                        <input type="file" id="logoFile" name="logoFile" accept=".png,.jpg,.jpeg,.webp,.svg,.gif,image/*" class="form-control mb-2" />
+
+                        <div class="p-3 rounded d-flex align-items-center justify-content-between gap-3 mt-2" style="background: rgba(255,255,255,0.04); border: 1px dashed rgba(89,255,58,0.35);">
+                            <div class="d-flex align-items-center gap-3">
+                                <div id="logoPreviewContainer">
+                                    @if (!String.IsNullOrWhiteSpace(Model.StoreLogoPath))
+                                    {
+                                        <img id="logoPreviewImg" src="@Url.Content(Model.StoreLogoPath)" alt="Logo rạp" style="height: 58px; width: auto; max-width: 160px; object-fit: contain; border-radius: 8px;" />
+                                    }
+                                    else
+                                    {
+                                        <img id="logoPreviewImg" src="" alt="Logo rạp" style="height: 58px; width: auto; max-width: 160px; object-fit: contain; border-radius: 8px; display: none;" />
+                                        <span id="defaultStarBadge" class="cinema-star-badge">★</span>
+                                    }
+                                </div>
+                                <div>
+                                    <div class="fw-bold" id="previewStoreNameText">@Model.StoreName</div>
+                                    <div class="small text-muted" id="previewSubtitleText">@Model.BrandSubtitle</div>
+                                </div>
+                            </div>
+                            @if (!String.IsNullOrWhiteSpace(Model.StoreLogoPath))
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="removeLogo" name="removeLogo" value="true" />
+                                    <label class="form-check-label small text-warning" for="removeLogo">Dùng ngôi sao mặc định</label>
+                                </div>
+                            }
+                        </div>
+
+                        <label class="form-label text-muted small mt-2" for="StoreLogoPath">Đường dẫn ảnh Logo hiện tại</label>
+                        @Html.TextBoxFor(m => m.StoreLogoPath, new { @class = "form-control form-control-sm" })
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 text-neon mb-3">2. Cách ly Tên miền QR Khách hàng &amp; Nghiệp vụ</h2>
+
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.QrPublicBaseUrl, "🌐 Tên miền Độc lập dành riêng cho Khách quét QR (QrPublicBaseUrl)", new { @class = "form-label fw-semibold text-warning" })
+                        @Html.TextBoxFor(m => m.QrPublicBaseUrl, new { @class = "form-control", placeholder = "https://qr-khach-hang.trycloudflare.com" })
+                        <div class="form-text text-muted small">
+                            Mã QR của các ghế sẽ sử dụng tên miền này. Toàn bộ đường dẫn Đăng nhập (<code>/Auth/Login</code>) và Quản trị đều bị khóa (404) trên tên miền này để chống hacker dò ra Web chính.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.PublicBaseUrl, "🔒 Tên miền Web Chính Quản trị (PublicBaseUrl)", new { @class = "form-label fw-semibold" })
+                        @Html.TextBoxFor(m => m.PublicBaseUrl, new { @class = "form-control", placeholder = "https://admin-web-chinh.trycloudflare.com" })
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            @Html.LabelFor(m => m.MaximumOrderAmount, "Giới hạn đơn tối đa (VND)", new { @class = "form-label fw-semibold" })
+                            @Html.TextBoxFor(m => m.MaximumOrderAmount, "{0:0}", new { @class = "form-control", type = "number", min = "1000", max = "50000000", step = "1", required = "required" })
+                        </div>
+                        <div class="col-sm-6">
+                            @Html.LabelFor(m => m.PhoneRegex, "Regex số điện thoại", new { @class = "form-label fw-semibold" })
+                            @Html.TextBoxFor(m => m.PhoneRegex, new { @class = "form-control", required = "required" })
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch mb-2">
+                        @Html.CheckBoxFor(m => m.OrdersEnabled, new { @class = "form-check-input", role = "switch" })
+                        @Html.LabelFor(m => m.OrdersEnabled, "Cho phép khách quét mã QR và đặt đơn mới", new { @class = "form-check-label fw-semibold" })
+                    </div>
+
+                    <div class="form-check form-switch mb-4">
+                        @Html.CheckBoxFor(m => m.RequireHttps, new { @class = "form-check-input", role = "switch" })
+                        @Html.LabelFor(m => m.RequireHttps, "Bắt buộc kết nối HTTPS (Tương thích Cloudflare & Reverse Proxy)", new { @class = "form-check-label fw-semibold" })
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 py-2">
+                        💾 Lưu cấu hình &amp; Áp dụng Bảo mật
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section scripts {
+<script>
+(function () {
+    var logoInput = document.getElementById('logoFile');
+    var previewImg = document.getElementById('logoPreviewImg');
+    var defaultBadge = document.getElementById('defaultStarBadge');
+    var storeNameInput = document.getElementById('StoreName');
+    var subtitleInput = document.getElementById('BrandSubtitle');
+
+    if (logoInput) {
+        logoInput.addEventListener('change', function () {
+            if (this.files && this.files[0]) {
+                var reader = new FileReader();
+                reader.onload = function (e) {
+                    previewImg.src = e.target.result;
+                    previewImg.style.display = 'inline-block';
+                    if (defaultBadge) defaultBadge.style.display = 'none';
+                };
+                reader.readAsDataURL(this.files[0]);
+            }
+        });
+    }
+    if (storeNameInput) {
+        storeNameInput.addEventListener('input', function () {
+            document.getElementById('previewStoreNameText').textContent = this.value || 'BHD STAR CINEPLEX';
+        });
+    }
+    if (subtitleInput) {
+        subtitleInput.addEventListener('input', function () {
+            document.getElementById('previewSubtitleText').textContent = this.value || 'ORDER · F&B LOUNGE';
+        });
+    }
+})();
+</script>
+}

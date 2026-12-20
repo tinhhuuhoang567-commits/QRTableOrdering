@@ -1,0 +1,9 @@
+@model QRTableOrdering.Models.Entities.User
+@{ViewBag.Title="Tạo tài khoản";}
+<h1 class="h3">Tạo tài khoản</h1>
+@using(Html.BeginForm("Create","User",FormMethod.Post)){@Html.AntiForgeryToken() @Html.ValidationSummary(true,"",new{@class="text-danger"})
+<div class="mb-3">@Html.LabelFor(m=>m.UserName,"Tên đăng nhập",new{@class="form-label"}) @Html.TextBoxFor(m=>m.UserName,new{@class="form-control",required="required"})</div>
+<div class="mb-3">@Html.LabelFor(m=>m.DisplayName,"Họ tên",new{@class="form-label"}) @Html.TextBoxFor(m=>m.DisplayName,new{@class="form-control",required="required"})</div>
+<div class="mb-3">@Html.LabelFor(m=>m.Email,"Email",new{@class="form-label"}) @Html.TextBoxFor(m=>m.Email,new{@class="form-control",type="email"})</div><div class="mb-3">@Html.LabelFor(m=>m.Phone,"Điện thoại",new{@class="form-label"}) @Html.TextBoxFor(m=>m.Phone,new{@class="form-control"})</div>
+<div class="mb-3"><label class="form-label">Vai trò</label>@Html.DropDownListFor(m=>m.RoleID,new SelectList(ViewBag.Roles,"RoleID","RoleName"),"Chọn vai trò",new{@class="form-select"})</div>
+<div class="mb-3"><label class="form-label" for="password">Mật khẩu tạm thời</label><input id="password" name="password" type="password" class="form-control" minlength="10" maxlength="128" required/></div><button class="btn btn-success">Lưu tài khoản</button>}
